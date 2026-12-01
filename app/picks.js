@@ -1,55 +1,262 @@
 /*
  * FreeFrame bridge: Free My TV's engine (fmtv/: Data, TV, Prefs) inside CleanFrame's home.
- *  - weather for the caption next to the clock (Open-Meteo, every 30 min, no key);
- *  - "Trending on your apps": this hour's picks from TMDB, only titles on streaming apps this TV has (needs a free
- *    TMDB key in config.properties), drawn as a row of glass cards above the dock.
- * main.js owns focus and rendering order; this file only draws #picks and answers what it has.
+ * A "shelf" above the dock with tabs:
+ *   Trending / Movies / Series / New / one per streaming service  (TMDB picks on apps this TV has)
+ *   My List / Recent                                              (kept on this TV)
+ *   Weather                                                       (now, next hours, sun, 5 days: Open-Meteo)
+ *   Settings                                                      (TMDB key, city, units, services, dimming...)
+ * plus: a detail card for a pick, night dimming, a screensaver, and the weather line next to the clock.
+ * main.js owns the home's zones; this file owns everything inside the shelf and its own overlays.
  * Plain ES5, like the rest of the TV runtime.
  */
 (function () {
   'use strict';
 
-  var MAX = 10, CARD = 288, PITCH = 304, VISIBLE = 5;
+  var VERSION = '1.1';
+  if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
+  var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
-  var hasEngine = typeof window.Data !== 'undefined' && typeof window.TV !== 'undefined';
-  var listeners = [], el = null, track = null, label = null, toastEl = null, toastTimer = 0;
-  var first = 0, lastSig = '', opening = '';
+  var hasEngine = typeof window.Data !== 'undefined' && typeof window.TV !== 'undefined' && typeof window.Prefs !== 'undefined';
+  var DEMO_MODE = !window.tizen && /[?&]demo\b/.test(location.search);
+  function T(s) { return typeof window.tr === 'function' ? window.tr(s) : s; }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
-  /* Preview only (a desktop browser with ?demo): sample picks, so the row can be seen without a key or network. */
-  var DEMO = !window.tizen && /[?&]demo\b/.test(location.search) ? [
+  // MARK: - What FreeFrame itself keeps on the TV
+
+  var LS = 'freeframe.v1', local = {};
+  try { local = JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { local = {}; }
+  function save() { try { localStorage.setItem(LS, JSON.stringify(local)); } catch (e) {} }
+  function pref(name, fallback) { return local[name] === undefined ? fallback : local[name]; }
+  function setPref(name, value) { local[name] = value; save(); }
+  if (!(local.list instanceof Array)) local.list = [];
+  if (!(local.recent instanceof Array)) local.recent = [];
+  if (!local.info || typeof local.info !== 'object') local.info = {};
+
+  var listeners = [];
+  function changed() { for (var i = 0; i < listeners.length; i++) listeners[i](); }
+
+  // MARK: - Picks
+
+  var DEMO = DEMO_MODE ? [
     {id: 1, kind: 'tv', title: 'The Quiet Coast', meta: 'Series · Drama · Netflix', app: 'netflix', tint: '#38566b'},
     {id: 2, kind: 'movie', title: 'Northern Lights', meta: 'Documentary · 1h 42m · Prime Video', app: 'prime', tint: '#4a3d63'},
     {id: 3, kind: 'tv', title: 'Harbour Street', meta: 'Series · Crime · Disney+', app: 'disney', tint: '#6b4a38'},
-    {id: 4, kind: 'movie', title: 'Paper Planes', meta: 'Comedy · 1h 36m · Apple TV', app: 'appletv', tint: '#2f5d4e'},
+    {id: 4, kind: 'movie', title: 'Paper Planes', meta: 'Comedy · 1h 36m · Netflix', app: 'netflix', tint: '#2f5d4e'},
     {id: 5, kind: 'movie', title: 'Glass Mountain', meta: 'Thriller · 2h 4m · Netflix', app: 'netflix', tint: '#5e5a36'},
-    {id: 6, kind: 'tv', title: 'Long Weekend', meta: 'Series · Comedy · Max', app: 'max', tint: '#5b3346'}
+    {id: 6, kind: 'tv', title: 'Long Weekend', meta: 'Series · Comedy · Disney+', app: 'disney', tint: '#5b3346'},
+    {id: 7, kind: 'movie', title: 'Salt Road', meta: 'Adventure · 1h 58m · Prime Video', app: 'prime', tint: '#3d4f63'},
+    {id: 8, kind: 'tv', title: 'Night Shift', meta: 'Series · Drama · Prime Video', app: 'prime', tint: '#4f3a2f'},
+    {id: 9, kind: 'movie', title: 'Open Water', meta: 'Drama · 1h 49m · Disney+', app: 'disney', tint: '#2d5560'}
   ] : null;
-  var DEMO_WEATHER = DEMO ? {temp: '21°', text: 'Partly Cloudy', range: 'H 24°  L 15°'} : null;
+  var DEMO_NAMES = {netflix: 'Netflix', prime: 'Prime Video', disney: 'Disney+'};
+  if (DEMO) {
+    for (var d = 0; d < DEMO.length; d++) {
+      local.info[DEMO[d].kind + ':' + DEMO[d].id] = {o: 'A sample title, shown only in the browser preview so the detail card has something to say.',
+        d: new Date(Date.now() - (d * 40 + 5) * 86400000).toISOString().slice(0, 10), r: 7.1 + d / 10};
+    }
+  }
 
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function changed() { for (var i = 0; i < listeners.length; i++) listeners[i](); }
+  function keyOf(p) { return p.kind + ':' + p.id; }
+  function showPicks() { return pref('showPicks', CONFIG.showPicks !== false); }
+  function showWeather() { return pref('showWeather', CONFIG.showWeather !== false); }
 
-  /** The picks the row shows: detailed, on an app this TV has. */
-  function picks() {
+  /** Every pick the engine has ready: detailed, with a backdrop, on an app this TV has. */
+  function pool() {
     if (DEMO) return DEMO;
-    if (!hasEngine || CONFIG.showPicks === false || !Data.hasKey()) return [];
+    if (!hasEngine || !showPicks() || !Data.hasKey()) return [];
     var all = Data.showcase(), out = [];
-    for (var i = 0; i < all.length && out.length < MAX; i++) {
+    for (var i = 0; i < all.length; i++) {
       var p = all[i];
       if (p.detailed && p.app && Data.appFor(p.app) && p.backdrop) out.push(p);
     }
     return out;
   }
 
+  function serviceName(key) {
+    if (DEMO) return DEMO_NAMES[key] || key;
+    var s = Data.services();
+    for (var i = 0; i < s.length; i++) if (s[i].key === key) return s[i].name;
+    return key;
+  }
+
+  /** A pick as My List and Recent keep it: enough to draw and open it later. */
+  function snapshot(p) {
+    return {id: p.id, kind: p.kind, title: p.title, meta: p.meta || '', app: p.app, backdrop: p.backdrop || '', tint: p.tint || ''};
+  }
+  function inList(p) {
+    for (var i = 0; i < local.list.length; i++) if (keyOf(local.list[i]) === keyOf(p)) return i;
+    return -1;
+  }
+  function toggleList(p) {
+    var at = inList(p);
+    if (at >= 0) local.list.splice(at, 1); else local.list.unshift(snapshot(p));
+    local.list = local.list.slice(0, 40);
+    save();
+  }
+  function remember(p) {
+    local.recent = [snapshot(p)].concat(local.recent.filter(function (q) { return keyOf(q) !== keyOf(p); })).slice(0, 12);
+    save();
+  }
+
+  // MARK: - More about a title (overview, date, rating): TMDB, kept on the TV
+
+  var infoQueue = [], infoBusy = false;
+  function info(p) { return local.info[keyOf(p)] || null; }
+  function tmdbGet(path, done) {
+    var key = hasEngine ? Prefs.tmdbKey() : '';
+    if (!key) { done(null); return; }
+    var bearer = key.length > 40, x = new XMLHttpRequest(), over = false;
+    x.open('GET', 'https://api.tmdb.org/3' + path + (bearer ? '' : (path.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(key)), true);
+    x.timeout = 10000;
+    if (bearer) x.setRequestHeader('Authorization', 'Bearer ' + key);
+    x.setRequestHeader('Accept', 'application/json');
+    function end(v) { if (!over) { over = true; done(v); } }
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      var json = null;
+      if (x.status === 200) { try { json = JSON.parse(x.responseText); } catch (e) {} }
+      end(json);
+    };
+    x.ontimeout = x.onerror = function () { end(null); };
+    x.send();
+  }
+  function pumpInfo() {
+    if (infoBusy || !infoQueue.length) return;
+    var p = infoQueue.shift();
+    if (info(p)) { pumpInfo(); return; }
+    infoBusy = true;
+    tmdbGet('/' + p.kind + '/' + p.id + '?language=en-US', function (r) {
+      infoBusy = false;
+      if (r) {
+        local.info[keyOf(p)] = {o: String(r.overview || '').slice(0, 600), d: r.release_date || r.first_air_date || '', r: +r.vote_average || 0};
+        var keys = Object.keys(local.info);
+        for (var i = 0; i < keys.length - 80; i++) delete local.info[keys[i]];
+        save();
+        changed();
+      }
+      setTimeout(pumpInfo, r ? 150 : 60000);
+    });
+  }
+  function wantInfo(list) {
+    if (DEMO || !hasEngine) return;
+    for (var i = 0; i < list.length; i++) if (!info(list[i])) infoQueue.push(list[i]);
+    pumpInfo();
+  }
+  function isNew(p) {
+    var i = info(p), t = i && i.d ? Date.parse(i.d) : NaN;
+    return !isNaN(t) && Date.now() - t < NEW_DAYS * 86400000 && t <= Date.now() + 86400000;
+  }
+
+  // MARK: - Weather
+
+  var DEMO_WEATHER = DEMO_MODE ? {temp: '21°', text: 'Partly Cloudy', range: 'H 24°  L 15°'} : null;
   function weather() {
     if (DEMO_WEATHER) return DEMO_WEATHER;
-    if (!hasEngine || CONFIG.showWeather === false) return null;
+    if (!hasEngine || !showWeather()) return null;
     var w = Data.weather;
     if (!w || w.temp === undefined || w.temp === null) return null;
     return {temp: Data.degrees(w.temp), text: Data.condition(w.code, w.isDay),
       range: 'H ' + Data.degrees(w.max) + '  L ' + Data.degrees(w.min)};
   }
+  function weatherCards() {
+    if (DEMO_MODE) {
+      return [{t: 'Now', big: '21°', sub: 'Partly Cloudy'}, {t: '3 PM', big: '22°', sub: 'Sunny'}, {t: '4 PM', big: '22°', sub: 'Sunny'},
+        {t: 'Sun', big: '7:02 AM', sub: 'Sunset 5:24 PM'}, {t: 'Wed', big: '24° / 14°', sub: 'Sunny'}, {t: 'Thu', big: '19° / 11°', sub: 'Rain'},
+        {t: 'Fri', big: '17° / 9°', sub: 'Cloudy'}].map(function (c) { c.type = 'info'; return c; });
+    }
+    var w = hasEngine && showWeather() ? Data.weather : null, out = [];
+    if (!w || w.temp === undefined || w.temp === null) return out;
+    var rain = Data.rainIn ? Data.rainIn(Date.now()) : null;
+    out.push({type: 'info', t: T('Now') + ' · ' + (Prefs.city() || ''), big: Data.degrees(w.temp),
+      sub: Data.condition(w.code, w.isDay) + (rain === 0 ? ' · raining' : rain > 0 ? ' · rain in ' + rain + ' min' : ''),
+      note: 'H ' + Data.degrees(w.max) + '  L ' + Data.degrees(w.min)});
+    var i;
+    for (i = 0; i < (w.hours || []).length && i < 5; i++) {
+      out.push({type: 'info', t: Data.hour(w.hours[i].at), big: Data.degrees(w.hours[i].temp), sub: Data.condition(w.hours[i].code, w.hours[i].day)});
+    }
+    if (w.sunrise && w.sunset) out.push({type: 'info', t: 'Sun', big: Data.time(w.sunrise), sub: 'Sunset ' + Data.time(w.sunset)});
+    for (i = 0; i < (w.days || []).length; i++) {
+      out.push({type: 'info', t: Data.weekday(w.days[i].at), big: Data.degrees(w.days[i].max) + ' / ' + Data.degrees(w.days[i].min),
+        sub: Data.condition(w.days[i].code, true)});
+    }
+    return out;
+  }
 
+  // MARK: - Settings (on the TV)
+
+  var DIM = ['off', 'auto', 'on'], SAVER = [0, 5, 10, 30], TEMP = ['auto', 'F', 'C'];
+  function next(list, v) { return list[(list.indexOf(v) + 1) % list.length]; }
+  function onOff(v) { return v ? T('On') : T('Off'); }
+  function settingsCards() {
+    if (!hasEngine) return [{type: 'set', id: 'about', t: 'About', v: 'FreeFrame ' + VERSION, sub: 'CleanFrame + Free My TV'}];
+    var key = Prefs.tmdbKey(), hidden = 0, s = Data.services(), dim = pref('dim', 'auto'), sv = pref('saver', 10), temp = Prefs.temperature();
+    for (var i = 0; i < s.length; i++) if (Prefs.serviceOff(s[i].key)) hidden++;
+    var out = [
+      {type: 'set', id: 'key', t: T('TMDB key'), v: key ? (Data.recsError() ? 'Problem' : 'Set') : 'Not set',
+        sub: key ? (Data.recsError() || (Prefs.tmdbKeyOnTV() ? 'Typed on this TV' : 'From your build')) : 'Needed for picks'},
+      {type: 'set', id: 'city', t: T('City'), v: Prefs.city() || 'Auto', sub: 'For the weather'},
+      {type: 'set', id: 'temp', t: T('Temperature'), v: temp === 'F' ? '°F' : temp === 'C' ? '°C' : 'Auto', sub: 'Press OK to change'},
+      {type: 'set', id: 'services', t: 'Services', v: s.length ? (s.length - hidden) + ' of ' + s.length : 'None found', sub: 'Which apps feed the picks'},
+      {type: 'set', id: 'picks', t: 'Picks', v: onOff(showPicks()), sub: 'Trending rows'},
+      {type: 'set', id: 'weather', t: T('Weather'), v: onOff(showWeather()), sub: 'Next to the clock'},
+      {type: 'set', id: 'anim', t: 'Animation', v: Prefs.hideAnimation() ? 'Hidden' : 'Shown', sub: 'Cartoons and anime in picks'},
+      {type: 'set', id: 'dim', t: 'Night dimming', v: dim === 'auto' ? 'Auto' : onOff(dim === 'on'), sub: dim === 'auto' ? 'After sunset' : 'Darkens the screen'},
+      {type: 'set', id: 'saver', t: 'Screensaver', v: sv ? sv + ' min' : T('Off'), sub: 'Clock on black when idle'}
+    ];
+    if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()), sub: 'Home in an app returns here'});
+    out.push({type: 'set', id: 'about', t: 'About', v: 'FreeFrame ' + VERSION, sub: 'CleanFrame + Free My TV'});
+    return out;
+  }
+  function settingAction(id) {
+    if (id === 'key' || id === 'city') { openInput(id); return; }
+    if (id === 'services') { openServices(); return; }
+    if (id === 'temp') { Prefs.set('temperature', next(TEMP, Prefs.temperature())); }
+    else if (id === 'picks') setPref('showPicks', !showPicks());
+    else if (id === 'weather') setPref('showWeather', !showWeather());
+    else if (id === 'anim') { Prefs.set('hideAnimation', !Prefs.hideAnimation()); Data.keyChanged(); }
+    else if (id === 'dim') { setPref('dim', next(DIM, pref('dim', 'auto'))); applyDim(); }
+    else if (id === 'saver') { setPref('saver', next(SAVER, pref('saver', 10))); armSaver(); }
+    else if (id === 'home' && TV.canReturnHome) { Prefs.set('homeReturns', !Prefs.homeReturns()); TV.returnHome(Prefs.homeReturns()); }
+    lastSig = '';
+    changed();
+  }
+
+  // MARK: - Tabs
+
+  /** The shelf's tabs, each {id, name, cards}. Only tabs with something to show; Settings is always last. */
+  function tabs() {
+    var all = pool(), out = [], i;
+    function picksTab(id, name, list, min) {
+      if (list.length >= (min || 1)) out.push({id: id, name: name, cards: list.slice(0, MAX).map(function (p) { return {type: 'pick', p: p}; })});
+    }
+    picksTab('trending', T('Trending'), all, 1);
+    picksTab('movies', T('Movies'), all.filter(function (p) { return p.kind === 'movie'; }), 3);
+    picksTab('series', T('Series'), all.filter(function (p) { return p.kind === 'tv'; }), 3);
+    picksTab('new', 'New', all.filter(isNew), 3);
+    var by = {}, keys = [];
+    for (i = 0; i < all.length; i++) { if (!by[all[i].app]) { by[all[i].app] = []; keys.push(all[i].app); } by[all[i].app].push(all[i]); }
+    keys.sort(function (a, b) { return by[b].length - by[a].length; });
+    for (i = 0; i < keys.length && i < 3; i++) picksTab('svc-' + keys[i], serviceName(keys[i]), by[keys[i]], 3);
+    picksTab('list', 'My List', local.list, 1);
+    picksTab('recent', 'Recent', local.recent, 1);
+    var wc = weatherCards();
+    if (wc.length) out.push({id: 'weather', name: T('Weather'), cards: wc});
+    out.push({id: 'settings', name: T('Settings'), cards: settingsCards()});
+    return out;
+  }
+
+  var tabId = '', level = 'cards', idx = 0, first = 0, lastSig = '', el = null, track = null, strip = null;
+  function current(list) {
+    list = list || tabs();
+    for (var i = 0; i < list.length; i++) if (list[i].id === tabId) return i;
+    tabId = list[0].id;
+    idx = 0; first = 0;
+    return 0;
+  }
+
+  // MARK: - Opening a pick
+
+  var toastEl = null, toastTimer = 0, opening = '';
   /** A short line at the bottom of the screen; '' hides it. */
   function toast(text) {
     if (!toastEl) toastEl = document.getElementById('pkToast');
@@ -60,23 +267,21 @@
     toastEl.className = 'pk-toast is-on';
     toastTimer = setTimeout(function () { toastEl.className = 'pk-toast'; }, 3200);
   }
-
   function launch(p, app, params) {
     opening = '';
     TV.launch(app.id, params || null, function (ok) {
-      if (!ok) toast('Couldn’t open ' + (app.title || p.service || 'the app') + '.');
+      if (!ok) toast('Couldn’t open ' + (app.title || serviceName(p.app)) + '.');
     });
   }
-
   /** Opens a pick in its app, on its own page where the TV's app takes one (as Free My TV's openTarget). */
-  function open(i) {
-    var p = picks()[i];
+  function open(p) {
     if (!p) return;
-    if (DEMO) { toast('Preview: this would open ' + p.title + '.'); return; }
+    remember(p);
+    if (DEMO) { toast('Preview: this would open ' + p.title + '.'); changed(); return; }
     var app = Data.appFor(p.app);
     if (!app) { toast('That app is no longer on this TV.'); return; }
     if (!TV.takesTitle(p.app)) { launch(p, app); return; }
-    var mine = p.kind + ':' + p.id;
+    var mine = keyOf(p);
     if (opening === mine) return;
     opening = mine;
     Data.titleLink(p, function (link) {
@@ -85,61 +290,276 @@
     });
   }
 
-  function cardHtml(p, i) {
-    var img = DEMO ? '<div class="pk-img" style="background:linear-gradient(135deg,' + p.tint + ',#0d1418)"></div>'
-      : '<img class="pk-img" alt="" src="' + esc(Data.image(p.backdrop, 'w780')) + '">';
-    return '<div class="pk-card" data-z="pick" data-i="' + i + '" data-action="pick.' + i + '">' + img
-      + '<div class="pk-scrim"></div><div class="pk-text"><div class="pk-title">' + esc(p.title) + '</div>'
-      + (p.meta ? '<div class="pk-meta">' + esc(p.meta) + '</div>' : '') + '</div></div>';
+  // MARK: - Overlays: detail card, text entry, choices
+
+  var modal = null, modalEl = null;
+  function closeModal() { modal = null; drawModal(); changed(); }
+  function openDetail(p) { modal = {type: 'detail', p: p, b: 0}; drawModal(); }
+  function openServices() { modal = {type: 'choose', title: 'Services in your picks', what: 'services', i: 0}; drawModal(); }
+  function openInput(what) {
+    modal = {type: 'input', what: what, status: what === 'key' ? 'Type your TMDB API key, then press Done. Leave it empty to remove a key typed here.'
+      : 'Type a city name, then press Done.'};
+    drawModal();
+    setTimeout(function () { var i = document.getElementById('ffInput'); if (i) { try { i.focus(); } catch (e) {} } }, 50);
+  }
+  function chooseRows() {
+    if (!modal) return [];
+    if (modal.what === 'services') {
+      return Data.services().map(function (s) { return {label: s.name, value: onOff(!Prefs.serviceOff(s.key)), key: s.key}; });
+    }
+    return modal.rows || [];
+  }
+  function submitInput() {
+    var input = document.getElementById('ffInput'), text = input ? String(input.value).trim() : '', m = modal;
+    if (!m || m.type !== 'input') return;
+    if (input) { try { input.blur(); } catch (e) {} }
+    if (m.what === 'key') {
+      if (!text) { Prefs.set('tmdbKey', undefined); Data.keyChanged(); closeModal(); toast('Using the key from your build.'); return; }
+      m.status = 'Checking the key…'; drawModal(true);
+      Data.checkKey(text, function (err) {
+        if (modal !== m) return;
+        if (err && err.rejected) { m.status = 'TMDB didn’t accept that key. Check it and try again (OK to edit).'; drawModal(true); return; }
+        Prefs.set('tmdbKey', text); Data.keyChanged(); lastSig = '';
+        closeModal();
+        toast(err ? 'Saved. Couldn’t reach TMDB to check it just now.' : 'Key saved. Picks are loading.');
+      });
+      return;
+    }
+    if (!text) { closeModal(); return; }
+    m.status = 'Searching…'; drawModal(true);
+    Data.findCity(text, function (err, list) {
+      if (modal !== m) return;
+      if (err || !list || !list.length) { m.status = err ? 'Couldn’t search just now. Try again (OK to edit).' : 'No city found by that name (OK to edit).'; drawModal(true); return; }
+      modal = {type: 'choose', title: 'Which one?', what: 'city', i: 0,
+        rows: list.slice(0, 7).map(function (c) { return {label: c.label, value: '', city: c}; })};
+      drawModal();
+    });
+  }
+  function modalKey(k) {
+    var m = modal;
+    if (m.type === 'detail') {
+      if (k === 'back') closeModal();
+      else if (k === 'left' || k === 'right') { m.b = m.b ? 0 : 1; drawModal(); }
+      else if (k === 'ok') {
+        if (m.b === 0) { closeModal(); open(m.p); }
+        else { toggleList(m.p); lastSig = ''; drawModal(); changed(); }
+      }
+    } else if (m.type === 'choose') {
+      var rows = chooseRows();
+      if (k === 'back') closeModal();
+      else if (k === 'up' && m.i > 0) { m.i--; drawModal(); }
+      else if (k === 'down' && m.i < rows.length - 1) { m.i++; drawModal(); }
+      else if (k === 'ok' && rows[m.i]) {
+        if (m.what === 'services') { Prefs.setServiceOff(rows[m.i].key, !Prefs.serviceOff(rows[m.i].key)); lastSig = ''; drawModal(); changed(); }
+        else if (m.what === 'city') {
+          var c = rows[m.i].city;
+          Prefs.setCity(c.city, c.lat, c.lon); Data.cityChanged(); lastSig = '';
+          closeModal(); toast('Weather set to ' + c.label + '.');
+        }
+      }
+    } else if (m.type === 'input') {
+      if (k === 'back') closeModal();
+      else if (k === 'ok') { var i = document.getElementById('ffInput'); if (i) { try { i.focus(); } catch (e) {} } }
+    }
+  }
+  function drawModal(keepInput) {
+    if (!modalEl) return;
+    var m = modal;
+    if (!m) { modalEl.className = 'ff-modal'; modalEl.innerHTML = ''; return; }
+    if (m.type === 'input' && keepInput) { var st = document.getElementById('ffStatus'); if (st) st.textContent = m.status; return; }
+    var html = '';
+    if (m.type === 'detail') {
+      var p = m.p, i = info(p), year = i && i.d ? i.d.slice(0, 4) : '', bits = [];
+      if (year) bits.push(year);
+      if (i && i.r) bits.push('★ ' + i.r.toFixed(1));
+      if (p.meta) bits.push(p.meta);
+      var img = p.backdrop && !DEMO ? '<img class="ff-art" alt="" src="' + esc(Data.image(p.backdrop, 'w780')) + '" onerror="this.style.visibility=\'hidden\'">'
+        : '<div class="ff-art" style="background:linear-gradient(135deg,' + esc(p.tint || '#3a4a55') + ',#0d1418)"></div>';
+      html = '<div class="ff-sheet ff-detail">' + img + '<div class="ff-body"><div class="ff-title">' + esc(p.title) + '</div>'
+        + '<div class="ff-bits">' + esc(bits.join('  ·  ')) + '</div>'
+        + '<div class="ff-over">' + esc(i && i.o ? i.o : (i ? 'No description available.' : 'Loading details…')) + '</div>'
+        + '<div class="ff-btns"><span class="ff-btn' + (m.b === 0 ? ' is-focus' : '') + '">Open in ' + esc(serviceName(p.app)) + '</span>'
+        + '<span class="ff-btn' + (m.b === 1 ? ' is-focus' : '') + '">' + (inList(p) >= 0 ? 'Remove from My List' : 'Add to My List') + '</span></div></div></div>';
+    } else if (m.type === 'choose') {
+      var rows = chooseRows();
+      html = '<div class="ff-sheet ff-choose"><div class="ff-title">' + esc(m.title) + '</div>';
+      for (var r = 0; r < rows.length; r++) {
+        html += '<div class="ff-row' + (r === m.i ? ' is-focus' : '') + '"><span>' + esc(rows[r].label) + '</span><span class="ff-val">' + esc(rows[r].value) + '</span></div>';
+      }
+      if (!rows.length) html += '<div class="ff-over">No streaming apps were found on this TV.</div>';
+      html += '</div>';
+    } else {
+      html = '<div class="ff-sheet ff-choose"><div class="ff-title">' + esc(m.what === 'key' ? T('TMDB key') : T('City')) + '</div>'
+        + '<input id="ffInput" class="ff-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300">'
+        + '<div class="ff-over" id="ffStatus">' + esc(m.status) + '</div></div>';
+    }
+    modalEl.innerHTML = html;
+    modalEl.className = 'ff-modal is-on';
   }
 
-  /** Draws the row. focus: the focused card's index, or -1. visible: false hides it (list layout, sheets). */
-  function render(focus, visible) {
+  // MARK: - Night dimming and screensaver
+
+  var dimEl = null, saverEl = null, saverOn = false, saverTimer = 0, saverMove = 0;
+  function night() { return hasEngine ? Data.isNight(Date.now()) : (new Date().getHours() >= 19 || new Date().getHours() < 6); }
+  function applyDim() {
+    if (!dimEl) return;
+    var d = pref('dim', 'auto');
+    dimEl.className = 'ff-dim' + (d === 'on' || (d === 'auto' && night()) ? ' is-on' : '');
+  }
+  function clockNow() {
+    if (hasEngine) { try { return Data.time(Date.now()); } catch (e) {} }
+    var n = new Date(), m = n.getMinutes();
+    return n.getHours() + ':' + (m < 10 ? '0' : '') + m;
+  }
+  function drawSaver() {
+    if (!saverEl || !saverOn) return;
+    var w = weather();
+    saverEl.innerHTML = '<div class="ff-saver-box" style="left:' + Math.round(120 + Math.random() * 1100) + 'px;top:' + Math.round(100 + Math.random() * 620) + 'px">'
+      + '<div class="ff-saver-time">' + esc(clockNow()) + '</div>' + (w ? '<div class="ff-saver-sub">' + esc(w.temp + '  ' + w.text) + '</div>' : '') + '</div>';
+  }
+  function showSaver(on) {
+    if (!saverEl || saverOn === on) return;
+    saverOn = on;
+    clearInterval(saverMove);
+    saverEl.className = 'ff-saver' + (on ? ' is-on' : '');
+    if (on) { drawSaver(); saverMove = setInterval(drawSaver, 60000); } else saverEl.innerHTML = '';
+  }
+  function armSaver() {
+    clearTimeout(saverTimer);
+    var mins = pref('saver', 10);
+    if (!mins) return;
+    saverTimer = setTimeout(function () { if (!document.hidden && !modal) showSaver(true); else armSaver(); }, mins * 60000);
+  }
+  /** Any key: wakes the screensaver (and that key does nothing else), and starts the idle count again. */
+  function wake() {
+    armSaver();
+    if (!saverOn) return false;
+    showSaver(false);
+    return true;
+  }
+
+  // MARK: - Drawing the shelf
+
+  function cardHtml(c, i) {
+    if (c.type === 'pick') {
+      var p = c.p, img = p.backdrop && !DEMO ? '<img class="pk-img" alt="" src="' + esc(Data.image(p.backdrop, 'w780')) + '" onerror="this.parentNode.className+=\' no-img\'">'
+        : '<div class="pk-img" style="background:linear-gradient(135deg,' + esc(p.tint || '#3a4a55') + ',#0d1418)"></div>';
+      return '<div class="pk-card" data-z="pick" data-i="' + i + '">' + img + '<div class="pk-scrim"></div><div class="pk-text"><div class="pk-title">'
+        + esc(p.title) + '</div>' + (p.meta ? '<div class="pk-meta">' + esc(p.meta) + '</div>' : '') + '</div></div>';
+    }
+    return '<div class="pk-card pk-info' + (c.type === 'set' ? ' pk-set' : '') + '" data-z="pick" data-i="' + i + '"><div class="pk-k">' + esc(c.t) + '</div><div class="pk-big">'
+      + esc(c.type === 'set' ? c.v : c.big) + '</div><div class="pk-sub">' + esc(c.sub || '') + '</div>' + (c.note ? '<div class="pk-note">' + esc(c.note) + '</div>' : '') + '</div>';
+  }
+
+  /** Draws the shelf. active: the remote is in it. visible: false hides it (list layout, other screens). */
+  function render(active, visible) {
     if (!el) return;
-    var list = picks(), show = visible && list.length > 0;
-    el.className = 'picks' + (show ? ' is-on' : '') + (focus >= 0 ? ' is-awake' : '');
-    if (!show) return;
-    var sig = list.map(function (p) { return p.kind + p.id + (p.backdrop || '') + p.title; }).join('|');
+    var list = tabs(), at = current(list), tab = list[at], cards = tab.cards;
+    el.className = 'picks' + (visible ? ' is-on' : '') + (active ? ' is-awake' : '');
+    if (!visible) return;
+    idx = Math.max(0, Math.min(idx, cards.length - 1));
+    var s = '';
+    for (var t = 0; t < list.length; t++) {
+      s += '<span class="pk-tab' + (t === at ? ' is-on' : '') + (t === at && active && level === 'tabs' ? ' is-focus' : '') + '">' + esc(list[t].name) + '</span>';
+    }
+    if (strip.innerHTML !== s) strip.innerHTML = s;
+    var sig = tab.id + '|' + cards.map(function (c) { return c.type === 'pick' ? keyOf(c.p) + (c.p.backdrop || '') + c.p.title : c.t + c.big + c.v + c.sub + (c.note || ''); }).join('|');
     if (sig !== lastSig) {
       lastSig = sig;
       var html = '';
-      for (var i = 0; i < list.length; i++) html += cardHtml(list[i], i);
+      for (var i = 0; i < cards.length; i++) html += cardHtml(cards[i], i);
       track.innerHTML = html;
-      first = 0;
     }
-    if (focus >= 0) {
-      if (focus < first) first = focus;
-      else if (focus >= first + VISIBLE) first = focus - VISIBLE + 1;
-    }
-    first = Math.max(0, Math.min(first, Math.max(0, list.length - VISIBLE)));
+    var focus = active && level === 'cards' ? idx : -1;
+    if (idx < first) first = idx;
+    else if (idx >= first + VISIBLE) first = idx - VISIBLE + 1;
+    first = Math.max(0, Math.min(first, Math.max(0, cards.length - VISIBLE)));
     track.style.transform = 'translateX(' + (-first * PITCH) + 'px)';
-    var cards = track.children;
-    for (var c = 0; c < cards.length; c++) cards[c].className = 'pk-card' + (c === focus ? ' is-focus' : '') + (c < first || c >= first + VISIBLE ? ' is-off' : '');
-    label.textContent = 'Trending on your apps';
+    var nodes = track.children;
+    for (var c = 0; c < nodes.length; c++) {
+      var base = nodes[c].className.replace(/ is-focus| is-off/g, '');
+      nodes[c].className = base + (c === focus ? ' is-focus' : '') + (c < first || c >= first + VISIBLE ? ' is-off' : '');
+    }
   }
 
+  // MARK: - Keys
+
+  /** A key while the remote is in the shelf. Returns 'up' or 'down' when focus leaves it, else ''. */
+  function shelfKey(k) {
+    var list = tabs(), at = current(list), cards = list[at].cards;
+    if (level === 'tabs') {
+      if (k === 'left' && at > 0) { tabId = list[at - 1].id; idx = 0; first = 0; }
+      else if (k === 'right' && at < list.length - 1) { tabId = list[at + 1].id; idx = 0; first = 0; }
+      else if (k === 'up') return 'up';
+      else if ((k === 'down' || k === 'ok') && cards.length) level = 'cards';
+      else if (k === 'down') return 'down';
+      return '';
+    }
+    if (k === 'left' && idx > 0) idx--;
+    else if (k === 'right' && idx < cards.length - 1) idx++;
+    else if (k === 'up') level = 'tabs';
+    else if (k === 'down') return 'down';
+    else if (k === 'ok' && cards[idx]) {
+      if (cards[idx].type === 'pick') openDetail(cards[idx].p);
+      else if (cards[idx].type === 'set') settingAction(cards[idx].id);
+    }
+    return '';
+  }
+  /** Every key goes through here first (main.js press). True when an overlay or the screensaver took it. */
+  function key(k) {
+    if (wake()) return true;
+    if (modal) { modalKey(k); return true; }
+    return false;
+  }
+
+  // MARK: - Start
+
   function refresh() { if (hasEngine) Data.refresh(); }
+  function readApps() { TV.apps(function (list) { Data.setApps(list || []); refresh(); changed(); }); }
+  function make(cls) { var n = document.createElement('div'); n.className = cls; (document.getElementById('pkToast') || document.body).parentNode.appendChild(n); return n; }
 
   function start() {
     el = document.getElementById('picks');
     track = document.getElementById('picksTrack');
-    label = document.getElementById('picksLabel');
+    strip = document.getElementById('picksLabel');
     toastEl = document.getElementById('pkToast');
+    dimEl = make('ff-dim'); modalEl = make('ff-modal'); saverEl = make('ff-saver');
+    applyDim(); armSaver();
+    setInterval(function () { applyDim(); }, 60000);
+    // Before main.js sees a key: wake the screensaver, and leave typing to the text box.
+    window.addEventListener('keydown', function (ev) {
+      var typing = modal && modal.type === 'input' && document.activeElement && document.activeElement.id === 'ffInput';
+      if (saverOn) { wake(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      armSaver();
+      if (!typing) return;
+      ev.stopImmediatePropagation();
+      var c = ev.keyCode;
+      if (c === 13 || c === 65376) { ev.preventDefault(); submitInput(); }          // Enter, or the TV keyboard's Done
+      else if (c === 27 || c === 10009 || c === 65385) { ev.preventDefault(); closeModal(); }   // Esc, Back, the keyboard's Cancel
+    }, true);
     if (!hasEngine || DEMO) { setTimeout(changed, 0); return; }
-    Data.onChange(changed);
-    TV.apps(function (list) { Data.setApps(list || []); refresh(); changed(); });
+    if (Prefs.cards() < 6) Prefs.set('cards', 6);   // the engine's widest choice: more titles for the tabs
+    if (TV.canReturnHome) TV.returnHome(Prefs.homeReturns());
+    Data.onChange(function () { wantInfo(pool()); changed(); });
+    readApps();
     setInterval(refresh, 15 * 60000);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+    // Back from an app: the weather and picks may be stale, and apps may have been installed or removed.
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { armSaver(); applyDim(); readApps(); } else showSaver(false); });
   }
 
   window.FreeFrame = {
     start: start,
-    count: function () { return picks().length; },
+    hasShelf: function () { return hasEngine || DEMO_MODE; },
     weather: weather,
     render: render,
-    open: open,
+    key: key,
+    shelfKey: shelfKey,
+    enter: function (from) { var t = tabs(), c = t[current(t)].cards; level = from === 'top' || !c.length ? 'tabs' : 'cards'; },
+    focusCard: function (i) { level = 'cards'; idx = i; },
     toast: toast,
     onChange: function (fn) { listeners.push(fn); },
-    CARD: CARD
+    // For checks and the preview.
+    state: function () { var t = tabs(); return {tab: tabId, level: level, index: idx, tabs: t.map(function (x) { return x.id; }), modal: modal ? modal.type : '', saver: saverOn, dim: !!dimEl && /is-on/.test(dimEl.className), list: local.list.length, recent: local.recent.length}; },
+    idle: function () { showSaver(true); }
   };
 }());

@@ -62,6 +62,7 @@ def read(path):
         'watchmodeKey': values.get('watchmode_key', '').strip(),
         'showWeather': flag('show_weather', 'true'),
         'showPicks': flag('show_picks', 'true'),
+        'homeButton': flag('home_button', 'false'),
     })
     return config
 

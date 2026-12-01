@@ -20,7 +20,7 @@
   var INTERNAL = ['adplatform.ADPlayer', 'WykOS4t4F0.cmsWebApp', '25emanual3.emanual',
     'd0m1lV1nt2.emanual', '2022ePop01.SmartTV',
     'ZODRT12q2l.WebAccountExtension', 'ByJlgt0XeD.CastSettingsApp', 'tv6pbVMQFF.PrivacyChoices'];
-  var SELF = 'nClrkHome1.FrameHome';
+  var SELF = 'FreeFrm001.FreeFrame';
   function api() { return window.tizen && window.tizen.application; }
   function selfId() {
     try { return api().getCurrentApplication().appInfo.id || SELF; }
@@ -30,7 +30,7 @@
     done({ message: 'Open CleanFrame on the TV to use this control.', detail: 'The web preview cannot control the TV.' });
   }
   function failure(err) {
-    return { message: 'The TV could not open this screen.', detail: err && (err.message || err.name) || 'Try again, or press the remote’s Home button to return to CleanFrame.' };
+    return { message: 'The TV could not open this screen.', detail: err && (err.message || err.name) || 'Try again, or press the remote’s Home button and reopen FreeFrame.' };
   }
   function bounded(done, timeout) {
     var finished = false, timer = setTimeout(function () { finish({ message: 'The TV did not respond. Please try again.' }); }, timeout || 8000);
@@ -102,9 +102,20 @@
     try { api().launch(id, function () { finish(null); }, function (err) { finish(failure(err)); }); }
     catch (err) { finish(failure(err)); }
   }
+  /* FreeFrame, only in a build with home_button=true and with Settings > Home button on: open the app through Free My
+     TV's launcher, which then brings FreeFrame back when Home is pressed inside that app. */
+  function openApp(id, done) {
+    var T = window.TV, P = window.Prefs;
+    if (T && T.canReturnHome && P && P.homeReturns()) {
+      var finish = bounded(done);
+      try { T.launch(id, null, function (ok) { finish(ok ? null : failure(null)); }); } catch (err) { finish(failure(err)); }
+      return;
+    }
+    launchApp(id, done);
+  }
   function launch(brand, done) {
     if (!IDS[brand]) { done({message: 'This app has no launch target.'}); return; }
-    launchApp(IDS[brand], done);
+    openApp(IDS[brand], done);
   }
   function art(done) {
     if (!api()) { unavailable(done); return; }
@@ -139,5 +150,5 @@
       }, function (err) { finish(failure(err)); });
     } catch (err) { finish(failure(err)); }
   }
-  window.FrameDevice = { launch: launch, launchApp: launchApp, art: art, home: home, settings: settings, apps: apps, sources: sources, setSource: setSource, cancelSource: cancelSource };
+  window.FrameDevice = { launch: launch, launchApp: openApp, art: art, home: home, settings: settings, apps: apps, sources: sources, setSource: setSource, cancelSource: cancelSource };
 }());

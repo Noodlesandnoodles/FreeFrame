@@ -21,15 +21,48 @@ a glass dock of your apps and Art Mode. It adds the data engine from
 
 Free My TV's engine sits in `app/fmtv/` **unchanged**, so you can copy in its updates later.
 
+## What's on the shelf (v1.1)
+
+The row above the dock is a shelf with tabs. With the remote in the shelf, press ↑ to reach the tabs and ← → to switch.
+
+| Tab | What it shows |
+|---|---|
+| Trending / Movies / Series | TMDB picks, only from streaming apps on this TV |
+| New | Picks released in the last 120 days |
+| One per service (up to 3) | For example Netflix, Prime Video, Disney+ |
+| My List | Titles you saved from a detail card (kept on this TV) |
+| Recent | The last 12 titles you opened from FreeFrame |
+| Weather | Now, the next hours, sunrise and sunset, the next days |
+| Settings | TMDB key, city, °F/°C, which services feed the picks, picks and weather on/off, animation, night dimming, screensaver |
+
+- **Detail card:** OK on a pick shows its year, rating and description, with **Open in (app)** and **Add to My List**.
+- **Settings on the TV:** type your TMDB key or search for your city with the TV's keyboard. No rebuild needed.
+- **Night dimming:** Auto darkens the screen after sunset. Off and On are also available.
+- **Screensaver:** after 10 idle minutes (Off, 5, 10 or 30), a clock and the weather on black, moving every minute. The first key only wakes it.
+- **Translations:** labels that Free My TV already translates (27 languages) follow the TV's language. The rest stay in English.
+
+![Weather tab](docs/freeframe-weather.png)
+![Detail card](docs/freeframe-detail.png)
+
+Samsung apps don't share what you were watching, so there is no true "Continue Watching". Recent and My List are the
+replacement. Free My TV's web engine has no Trakt or Plex support either (that exists only in its Android app).
+
 ## Remote control
 
-- **Dock:** ← → moves between apps. OK opens one. ↑ goes to the picks row.
-- **Picks row:** ← → scrolls the row. OK opens the title in its app. ↑ goes to Art Mode, All apps and Settings. ↓ or Back returns to the dock.
-- **Controls:** ↓ returns to the picks row.
-- **Back 5 times** (anywhere on Home) opens Samsung's own home screen. A hint counts down; any other key cancels.
+- **Dock:** ← → moves between apps. OK opens one. ↑ goes to the shelf.
+- **Shelf cards:** ← → moves. OK opens the detail card or changes a setting. ↑ goes to the tabs. ↓ returns to the dock.
+- **Shelf tabs:** ← → switches tab. ↑ goes to Art Mode, All apps and Settings. ↓ returns to the cards.
+- **Back** in the shelf or the controls returns to the dock.
+- **Back 5 times on the dock** opens Samsung's own home screen. A hint counts down, and any other key cancels it.
 
-Without a TMDB key, the picks row doesn't appear and the remote works exactly like CleanFrame.
-In the **List** layout, the weather still shows under the clock, but the picks row is hidden (the list takes up the screen).
+In the **List** layout the shelf is hidden; the weather still shows under the clock.
+
+## Optional: Home button returns to FreeFrame (experimental)
+
+Set `home_button=true` in `config.properties` and rebuild with `scripts/windows_build.py`. Pressing Home inside an app
+you opened from FreeFrame then brings FreeFrame back instead of Samsung's home screen. It's Free My TV's method:
+FreeFrame keeps running behind your apps and asks the TV which app is in front. It's off by default, can be switched
+off on the TV (Settings tab), and upstream tried it on one 2023 TV on Tizen 9. Back ×5 still opens Samsung's home.
 
 ## Which TVs
 
@@ -75,18 +108,17 @@ Home" helpers (`scripts/native-home/`) are a separate, riskier step. They haven'
 ## Checks
 
 ```sh
-npm run check              # CleanFrame's lint, manifest and device tests (+ writes config.js)
-npm run check:freeframe    # with dev:public running: Free My TV's engine against faked TMDB/weather answers
+npm run check              # lint, manifest and device tests
+npm run check:browser      # CleanFrame's own 421 browser checks (FreeFrame's shelf switched off for them)
+npm run check:freeframe    # FreeFrame's shelf against faked TMDB/weather: settings, tabs, detail card, Back x5, screensaver
 ```
-
-![Live engine with faked APIs: weather in °F and nine picks from Netflix and Disney+](docs/freeframe-live-engine.png)
 
 ## Privacy and keys
 
 Your TMDB and Watchmode keys stay in `config.properties` and `app/fmtv/config.js`. Both are in `.gitignore`, so they
 aren't committed. The keys go only into the TV package you build. Keys inside a TV app can be read by anyone who can
-get the package, so use free keys only. The TV calls api.tmdb.org, image.tmdb.org and api.open-meteo.com. To make
-those calls, `config.xml` adds the `internet` privilege and network access to CleanFrame's manifest.
+get the package, so use free keys only. The TV calls api.tmdb.org, image.tmdb.org and api.open-meteo.com. `config.xml` allows only
+tmdb.org, themoviedb.org, open-meteo.com and watchmode.com.
 
 ## Licence
 

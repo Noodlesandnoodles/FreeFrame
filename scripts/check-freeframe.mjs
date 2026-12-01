@@ -1,52 +1,124 @@
 // FreeFrame check: Free My TV's engine inside CleanFrame's home, against faked TMDB and Open-Meteo answers.
-// Needs `npm run dev:public` running (port 4795) and a config.js with a TMDB key (any text: the APIs are faked).
-// CHROME=/path/to/chrome to use an installed Chrome instead of Playwright's.
+// Starts its own preview server. CHROME=/path/to/chrome uses an installed Chrome instead of Playwright's.
 import { chromium } from 'playwright';
-const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-const errors = []; page.on('pageerror', e => errors.push(e.message));
-const providers = [{provider_id: 8, provider_name: 'Netflix'}, {provider_id: 337, provider_name: 'Disney Plus'}, {provider_id: 9, provider_name: 'Amazon Prime Video'}];
-const titles = ['Silver Tide','Paper Moon','Eastbound','The Long Field','Night Market','Orchard','Blue Hour','Crosswind'];
-const tmdbHits = [];
-await page.route('https://api.tmdb.org/**', route => {
-  const u = new URL(route.request().url()); tmdbHits.push(u.pathname);
-  let body;
-  if (u.pathname.includes('/watch/providers/')) body = { results: providers };
-  else if (/trending|discover/.test(u.pathname)) {
-    const kind = /\/tv/.test(u.pathname) ? 'tv' : 'movie', base = kind === 'tv' ? 100 : 200;
-    body = { results: titles.map((t, i) => ({ id: base + i, [kind === 'tv' ? 'name' : 'title']: t + (kind === 'tv' ? ' (Series)' : ''), backdrop_path: '/b' + i + '.jpg', genre_ids: [18] })) };
-  } else {
-    const kind = u.pathname.split('/')[2], i = +u.pathname.split('/')[3] % 100;
-    const p = providers[i % 3];
-    body = { genres: [{ name: 'Drama' }], runtime: 104, number_of_seasons: 2, images: { backdrops: [] }, original_language: 'en',
-      [kind === 'tv' ? 'name' : 'title']: titles[i] + (kind === 'tv' ? ' (Series)' : ''),
-      'watch/providers': { results: { US: { flatrate: [p] } } } };
-  }
-  route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-});
-await page.route('https://image.tmdb.org/**', route => route.fulfill({ status: 200, contentType: 'image/svg+xml',
-  body: '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="439"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="#7a5c3c"/><stop offset="1" stop-color="#1b2a33"/></linearGradient></defs><rect width="780" height="439" fill="url(#g)"/></svg>' }));
-await page.route('**/api.open-meteo.com/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-  utc_offset_seconds: -21600, current: { temperature_2m: 11.4, weather_code: 3, is_day: 1 },
-  daily: { time: ['2026-11-30'], temperature_2m_max: [14.2], temperature_2m_min: [3.1], sunrise: ['2026-11-30T07:15'], sunset: ['2026-11-30T17:22'], weather_code: [3], uv_index_max: [3] } }) }));
-await page.route('**/air-quality-api.open-meteo.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
-await page.addInitScript(() => { try { localStorage.clear(); } catch (e) {} });
-await page.goto('http://localhost:4795/home/');
-await page.waitForFunction(() => window.ShoreQA && window.ShoreQA.ready());
-await page.waitForFunction(() => window.FreeFrame.count() > 0, null, { timeout: 15000 }).catch(() => errors.push('no picks'));
-await page.waitForTimeout(800);
-for (const k of ['up', 'right']) await page.evaluate(k => window.ShoreQA.nav(k), k);
-await page.waitForTimeout(400);
-const info = await page.evaluate(() => ({ count: FreeFrame.count(), weather: FreeFrame.weather(), picks: Data.showcase().filter(p => p.app).map(p => p.title + ' [' + p.app + ']') }));
-console.log(JSON.stringify(info, null, 1));
-// OK on the focused pick: the browser stand-in "launches" and reports success.
-await page.evaluate(() => window.ShoreQA.nav('ok'));
-const where = await page.evaluate(() => window.ShoreQA.where());
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 4797, URL_ = 'http://localhost:' + PORT + '/home/';
+const server = spawn(process.platform === 'win32' ? 'py' : 'python3', ['scripts/preview.py', '--public-fonts', '--port', String(PORT)], { cwd: root, stdio: 'ignore' });
 const fail = [];
-if (info.count < 1) fail.push('no picks in the row');
-if (!info.weather || !/°/.test(info.weather.temp)) fail.push('no weather in the caption');
-if (where.zone !== 'picks') fail.push('focus left the picks row: ' + where.zone);
-if (errors.length) fail.push('page errors: ' + errors.join(' | '));
-if (fail.length) { console.error('FAIL\n- ' + fail.join('\n- ')); process.exit(1); }
-console.log('FreeFrame engine, weather, picks and focus: ok (' + tmdbHits.length + ' TMDB requests).');
-await browser.close();
+const check = (name, ok, detail) => { if (!ok) fail.push(name + (detail ? ': ' + detail : '')); };
+let browser;
+try {
+  await new Promise(r => setTimeout(r, 1500));
+  browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  const providers = [{ provider_id: 8, provider_name: 'Netflix' }, { provider_id: 337, provider_name: 'Disney Plus' }, { provider_id: 9, provider_name: 'Amazon Prime Video' }];
+  const titles = ['Silver Tide', 'Paper Moon', 'Eastbound', 'The Long Field', 'Night Market', 'Orchard', 'Blue Hour', 'Crosswind'];
+  const recent = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10);
+  let tmdb = 0, keyOk = true;
+  await page.route('https://api.tmdb.org/**', route => {
+    const u = new URL(route.request().url()); tmdb++;
+    if (u.searchParams.get('api_key') === 'badkey') { route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }); return; }
+    let body;
+    if (u.pathname.endsWith('/configuration')) body = { images: {} };
+    else if (u.pathname.includes('/watch/providers/')) body = { results: providers };
+    else if (/trending|discover/.test(u.pathname)) {
+      const kind = /\/tv/.test(u.pathname) ? 'tv' : 'movie', base = kind === 'tv' ? 100 : 200;
+      body = { results: titles.map((t, i) => ({ id: base + i, [kind === 'tv' ? 'name' : 'title']: t + (kind === 'tv' ? ' (Series)' : ''), backdrop_path: '/b' + (base + i) + '.jpg', genre_ids: [18] })) };
+    } else {
+      const kind = u.pathname.split('/')[2], i = +u.pathname.split('/')[3] % 100, p = providers[i % 3];
+      body = { genres: [{ name: 'Drama' }], runtime: 104, number_of_seasons: 2, images: { backdrops: [] }, original_language: 'en',
+        overview: 'Overview for ' + titles[i] + '.', vote_average: 7.4, [kind === 'tv' ? 'first_air_date' : 'release_date']: i < 4 ? recent : '2019-05-01',
+        [kind === 'tv' ? 'name' : 'title']: titles[i] + (kind === 'tv' ? ' (Series)' : ''), 'watch/providers': { results: { US: { flatrate: [p] } } } };
+    }
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  // Series posters fail on purpose: those cards must fall back to plain glass.
+  await page.route('https://image.tmdb.org/**', route => /b10\d\.jpg/.test(route.request().url()) ? route.fulfill({ status: 404, body: '' })
+    : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="439"><rect width="780" height="439" fill="#5a4a3c"/></svg>' }));
+  await page.route('**/api.open-meteo.com/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    utc_offset_seconds: 0, current: { temperature_2m: 11.4, weather_code: 3, is_day: 1 },
+    daily: { time: [0, 1, 2, 3].map(d => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)), temperature_2m_max: [14, 15, 16, 17], temperature_2m_min: [3, 4, 5, 6],
+      sunrise: [0, 1, 2, 3].map(() => new Date().toISOString().slice(0, 11) + '07:15'), sunset: [0, 1, 2, 3].map(() => new Date().toISOString().slice(0, 11) + '17:22'), weather_code: [3, 1, 2, 61], uv_index_max: [3, 3, 3, 3] } }) }));
+  await page.route('**/air-quality-api.open-meteo.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  await page.route('**/geocoding-api.open-meteo.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [
+    { name: 'Plano', admin1: 'Texas', country: 'United States', latitude: 33.0198, longitude: -96.6989 }, { name: 'Plano', admin1: 'Illinois', country: 'United States', latitude: 41.66, longitude: -88.54 }] }) }));
+  await page.addInitScript(() => { try { if (!sessionStorage.seen) { localStorage.clear(); sessionStorage.seen = '1'; } } catch (e) {} });
+
+  const nav = async (...keys) => { for (const k of keys) await page.evaluate(k => window.ShoreQA.nav(k), k); await page.waitForTimeout(120); };
+  const state = () => page.evaluate(() => window.FreeFrame.state());
+  const zone = () => page.evaluate(() => window.ShoreQA.where().zone);
+  const toast = () => page.evaluate(() => { const t = document.getElementById('pkToast'); return /is-on/.test(t.className) ? t.textContent : ''; });
+  const goTab = async id => { let s = await state(); while (s.level !== 'tabs') { await nav('up'); s = await state(); }
+    for (let i = 0; i < 12 && s.tab !== id; i++) { await nav(s.tabs.indexOf(id) > s.tabs.indexOf(s.tab) ? 'right' : 'left'); s = await state(); } return s.tab === id; };
+
+  await page.goto(URL_);
+  await page.waitForFunction(() => window.ShoreQA && window.ShoreQA.ready());
+
+  // 1. No key in this build: only Settings; type one on the TV.
+  let s = await state();
+  check('without a key there are no pick tabs', !s.tabs.includes('trending'), s.tabs.join(','));
+  await nav('up'); check('Up from the dock enters the shelf', await zone() === 'picks');
+  check('Settings tab is reachable', await goTab('settings'));
+  await nav('down', 'ok'); s = await state(); check('TMDB key card opens text entry', s.modal === 'input', s.modal);
+  await page.waitForTimeout(150); await page.fill('#ffInput', 'badkey'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  check('a rejected key is refused', (await state()).modal === 'input' && /didn.t accept/.test(await page.textContent('#ffStatus')));
+  await nav('ok'); await page.waitForTimeout(100); await page.fill('#ffInput', 'goodkey'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.FreeFrame.state().tabs.includes('trending'), null, { timeout: 15000 }).catch(() => {});
+  s = await state(); check('a typed key brings the picks', s.tabs.includes('trending') && s.modal === '', s.tabs.join(','));
+
+  // 2. City search and units.
+  await goTab('settings'); await nav('down', 'right', 'ok'); await page.waitForTimeout(150);
+  await page.fill('#ffInput', 'Plano'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  check('city search lists matches', (await state()).modal === 'choose');
+  await nav('ok'); await page.waitForTimeout(300);
+  check('city is saved', /Plano/.test(await page.evaluate(() => window.Prefs.city())) && /Plano, Texas/.test(await toast()));
+  const before = await page.evaluate(() => window.FreeFrame.weather().temp);
+  await nav('right', 'ok', 'ok'); const after = await page.evaluate(() => window.FreeFrame.weather().temp);
+  check('temperature unit changes on the TV', before !== after, before + ' → ' + after);
+
+  // 3. Tabs, the detail card, My List, Recent.
+  await page.waitForFunction(() => window.FreeFrame.state().tabs.includes('new'), null, { timeout: 15000 }).catch(() => {});
+  s = await state();
+  for (const t of ['trending', 'movies', 'series', 'new', 'weather', 'settings']) check('tab ' + t, s.tabs.includes(t), s.tabs.join(','));
+  check('a tab per service', s.tabs.filter(t => t.startsWith('svc-')).length >= 2, s.tabs.join(','));
+  await goTab('trending'); await nav('down', 'ok'); s = await state(); check('OK on a pick opens its detail card', s.modal === 'detail');
+  check('detail card shows the overview', /Overview for/.test(await page.textContent('.ff-over')));
+  await nav('right', 'ok'); check('Add to My List', (await state()).list === 1);
+  await nav('left', 'ok'); s = await state(); check('Open closes the card and records Recent', s.modal === '' && s.recent === 1, JSON.stringify(s));
+  check('My List and Recent tabs appear', s.tabs.includes('list') && s.tabs.includes('recent'));
+  await goTab('series'); await page.waitForTimeout(400);
+  check('a failed poster falls back', await page.evaluate(() => document.querySelectorAll('#picksTrack .no-img').length) >= 1);
+  await goTab('weather'); await nav('down');
+  check('weather tab has hours, sun and days', await page.evaluate(() => document.querySelectorAll('#picksTrack .pk-info').length) >= 4);
+
+  // 4. Leaving: Back from the shelf goes to the dock without counting; Back x5 on the dock opens Samsung Home.
+  await nav('back'); check('Back from the shelf returns to the dock', await zone() === 'apps' && !(await toast()));
+  await nav('back', 'back', 'back'); check('countdown after 3', /2 more times/.test(await toast()), await toast());
+  await nav('right'); await nav('back'); check('another key restarts the count', /4 more times/.test(await toast()), await toast());
+  await nav('back', 'back', 'back', 'back');
+  check('fifth Back asks for Samsung Home', await page.evaluate(() => window.ShoreQA.where().view) === 'message');
+  await nav('back');
+
+  // 5. Screensaver and dimming.
+  await page.evaluate(() => window.FreeFrame.idle()); check('screensaver shows', (await state()).saver);
+  const z = await zone(); await nav('up'); check('first key only wakes it', !(await state()).saver && await zone() === z);
+  await goTab('settings'); await nav('down'); for (let i = 0; i < 7; i++) await nav('right');
+  const dim = async () => { await nav('ok'); return (await state()).dim; };
+  const seen = [await dim(), await dim(), await dim()];
+  check('night dimming switches on and off', seen.includes(true) && seen.includes(false), seen.join(','));
+
+  check('no page errors', !errors.length, errors.join(' | '));
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver and dimming ok (' + tmdb + ' TMDB requests).');
+} catch (e) {
+  fail.push('check crashed: ' + e.message);
+  console.error(e);
+} finally {
+  if (browser) await browser.close();
+  server.kill();
+}
+process.exit(fail.length ? 1 : 0);

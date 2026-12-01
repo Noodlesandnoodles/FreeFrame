@@ -534,22 +534,25 @@
   V.home = {
     key: function (t, k) {
       var f = t.f, h = S.c.home, U = utils(), x = axes(), i = ensureSel();
-      if (k === 'back') { f.zone = 'apps'; backOut(); return; }
-      resetBackOut();
+      // Back from the shelf or the controls returns to the dock; only Back on the dock counts toward Samsung Home.
+      if (ffOn()) {
+        if (k === 'back') { if (f.zone !== 'apps') { f.zone = 'apps'; resetBackOut(); } else backOut(); return; }
+        resetBackOut();
+      }
       if (S.c.layout === 'list') { listHomeKey(t, k, i, U); return; }
       if (f.zone === 'picks') { picksKey(t, k); return; }
       if (f.zone === 'util') {
         f.u = clamp(f.u, 0, U.length - 1);
         if (k === x.prev && f.u > 0) f.u--;
         else if (k === x.next && f.u < U.length - 1) f.u++;
-        else if (k === x.inn && hasPicks()) f.zone = 'picks';
+        else if (k === x.inn && hasPicks()) { f.zone = 'picks'; FreeFrame.enter('top'); }
         else if (k === x.inn || k === 'back') f.zone = 'apps';
         else if (k === 'ok') { S.lastUtil = f.u; utilAction(U[f.u]); return; }
         S.lastUtil = f.u;
         return;
       }
       f.zone = 'apps';
-      if (k === x.out && hasPicks()) f.zone = 'picks';
+      if (k === x.out && hasPicks()) { f.zone = 'picks'; FreeFrame.enter('bottom'); }
       else if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
       else if (k === 'back') openMessage('leave');
       else if (!h.length) { if (k === 'ok') addAppsRoute(); }
@@ -561,13 +564,12 @@
       if (z === 'util') { t.f.zone = 'util'; t.f.u = i; S.lastUtil = i; }
       else if (z === 'app') { t.f.zone = 'apps'; setSel(S.c.home[i]); }
       else if (z === 'empty') t.f.zone = 'apps';
-      else if (z === 'pick' && hasPicks()) { t.f.zone = 'picks'; t.f.p = i; }
+      else if (z === 'pick' && hasPicks()) { t.f.zone = 'picks'; FreeFrame.focusCard(i); }
       else return;
       this.key(t, 'ok');
     },
     norm: function (t) {
       var f = t.f;
-      f.p = clamp(f.p || 0, 0, Math.max(0, window.FreeFrame ? FreeFrame.count() - 1 : 0));
       if (f.zone === 'picks' && !hasPicks()) f.zone = 'apps';
     }
   };
@@ -577,21 +579,27 @@
   function backOut() {
     clearTimeout(backTimer);
     backCount++;
-    if (backCount >= BACK_OUT) { resetBackOut(); perform('Samsung Home', FrameDevice.home); return; }
+    if (backCount >= BACK_OUT) { resetBackOut(); perform('Samsung Home', samsungHome); return; }
     var left = BACK_OUT - backCount;
     hint('Press Back ' + left + ' more time' + (left === 1 ? '' : 's') + ' for Samsung Home');
     backTimer = setTimeout(function () { backCount = 0; hint(''); }, 3000);
   }
   function hint(text) { if (window.FreeFrame) FreeFrame.toast(text); }
+  /* Samsung's home app; if this TV won't open it by name, leaving FreeFrame lands on Samsung's home too. */
+  function samsungHome(done) {
+    FrameDevice.home(function (err) {
+      if (err && window.tizen && tizen.application) { try { tizen.application.getCurrentApplication().exit(); return; } catch (e) {} }
+      done(err);
+    });
+  }
   /* FreeFrame: Free My TV's trending picks, a row between the dock and the controls (dock layout only). */
-  function hasPicks() { return !!window.FreeFrame && S.c.layout !== 'list' && FreeFrame.count() > 0; }
+  /* Off only in CleanFrame's own browser suite (scripts/check-browser.mjs), which checks the home without FreeFrame. */
+  function ffOn() { return !!window.FreeFrame && !FreeFrame.off; }
+  function hasPicks() { return ffOn() && S.c.layout !== 'list' && FreeFrame.hasShelf(); }
   function picksKey(t, k) {
-    var f = t.f, n = FreeFrame.count();
-    if (k === 'left' && f.p > 0) f.p--;
-    else if (k === 'right' && f.p < n - 1) f.p++;
-    else if (k === 'up') { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, utils().length - 1); }
-    else if (k === 'down' || k === 'back') f.zone = 'apps';
-    else if (k === 'ok') FreeFrame.open(f.p);
+    var f = t.f, out = FreeFrame.shelfKey(k);
+    if (out === 'up') { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, utils().length - 1); }
+    else if (out === 'down') f.zone = 'apps';
   }
   function listHomeKey(t, k, i, U) {
     var f = t.f, h = S.c.home;
@@ -1021,6 +1029,7 @@
   /* ---------- Dispatch ---------- */
   function norm() { var t = top(), v = V[t.id]; if (v.norm) v.norm(t); }
   function press(k) {
+    if (ffOn() && FreeFrame.key(k)) return;   // FreeFrame's detail card, settings entry or screensaver took it
     norm();
     var t = top();
     V[t.id].key(t, k);
@@ -1109,10 +1118,10 @@
     if (S.c.layout === 'list') renderList(hs);
     else { photoMode = null; renderDock(hs); }
     renderAppFocusName(hs);
-    if (window.FreeFrame) FreeFrame.render(t.id === 'home' && t.f.zone === 'picks' ? t.f.p : -1, S.c.layout !== 'list' && !isSettingsDetail(t));
+    if (window.FreeFrame) FreeFrame.render(t.id === 'home' && t.f.zone === 'picks', S.c.layout !== 'list' && !isSettingsDetail(t));
   }
   function weatherHtml() {
-    var w = window.FreeFrame && FreeFrame.weather();
+    var w = ffOn() && FreeFrame.weather();
     if (!w) return '';
     return '<span class="cap-weather"><span class="w-temp">' + esc(w.temp) + '</span><span class="w-text">' + esc(w.text) + '</span>' + (w.range ? '<span class="w-range">' + esc(w.range) + '</span>' : '') + '</span>';
   }
@@ -1958,5 +1967,5 @@
   initialise();
   setLook({}, { transient: true, startup: true });
   norm(); render(); fit(); focusStage(); updateClock(); syncRotation();
-  if (window.FreeFrame) { FreeFrame.onChange(function () { norm(); render(); }); FreeFrame.start(); }
+  if (ffOn()) { FreeFrame.onChange(function () { norm(); render(); }); FreeFrame.start(); }
 })();

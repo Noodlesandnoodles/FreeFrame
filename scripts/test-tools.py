@@ -39,9 +39,9 @@ class ToolTests(unittest.TestCase):
 
     def test_existing_identity_and_sdk_defaults(self):
         settings = load_settings(self.root)
-        self.assertEqual(settings['profile'], 'FrameHome')
+        self.assertEqual(settings['profile'], 'FreeFrame')
         self.assertEqual(settings['sdk_path'], self.root / '.local/tizen-sdk')
-        self.assertEqual(settings['identity']['app_id'], 'nClrkHome1.FrameHome')
+        self.assertEqual(settings['identity']['app_id'], 'FreeFrm001.FreeFrame')
         self.assertIsNone(settings['password_file'])
         password = self.password('.local/certificates/private/certificate-password.txt')
         self.assertEqual(load_settings(self.root)['password_file'], password)
@@ -113,7 +113,7 @@ class ToolTests(unittest.TestCase):
         write_widget_archive(output, root=self.root, include_private=False, identity=identity)
         with zipfile.ZipFile(output) as archive:
             self.assertEqual(manifest_identity(archive.read('config.xml')), identity)
-            expected = original.replace(b'nClrkHome1.FrameHome', b'AbCdEf1234.MyHome').replace(b'nClrkHome1', b'AbCdEf1234')
+            expected = original.replace(b'FreeFrm001.FreeFrame', b'AbCdEf1234.MyHome').replace(b'FreeFrm001', b'AbCdEf1234')
             self.assertEqual(archive.read('config.xml'), expected)
             self.assertFalse(any('password' in name for name in archive.namelist()))
         self.assertEqual((self.root / 'app/config.xml').read_bytes(), original)

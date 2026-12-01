@@ -21,7 +21,7 @@ Unzip `freeframe.zip` to, for example, `C:\freeframe`. In PowerShell:
 cd C:\freeframe
 ```
 
-## 3. Your settings (optional, for the trending row)
+## 3. Your settings (optional: you can also set these on the TV later)
 
 ```powershell
 py scripts\configure.py
@@ -31,6 +31,8 @@ notepad config.properties
 Fill in `tmdb_key=` (free from <https://www.themoviedb.org/settings/api>: make an account, request an API key,
 copy the "API Key" or the "API Read Access Token"). Leave latitude/longitude empty and the TV's time zone picks your
 city, or put in your own. Add `hide_services=` for any service you don't pay for (e.g. `prime,max`). Save and close.
+
+You can skip this step: FreeFrame's **Settings** tab on the TV lets you type the key and pick your city there.
 
 ## 4. Turn on Developer Mode on the TV
 

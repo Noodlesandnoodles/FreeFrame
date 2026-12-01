@@ -59,12 +59,47 @@ def sign(profile):
             sys.exit('The package came back without its signatures.')
 
 
+HOME_BUTTON = '''  <tizen:app-control>
+    <tizen:src name="index.html" reload="disable"/>
+    <tizen:operation name="http://tizen.org/appcontrol/operation/default"/>
+  </tizen:app-control>
+'''
+
+
+def home_button():
+    text = (ROOT / 'app' / 'fmtv' / 'config.js').read_text(encoding='utf-8')
+    return '"homeButton": true' in text
+
+
+def add_home_button():
+    """What Free My TV's tizen/build.py adds for samsung_home_button: an app control that doesn't reload the page, and
+    background support, so FreeFrame can come back to the front. A 2023 TV on Tizen 9 took this upstream."""
+    profile, off = '  <tizen:profile name="tv-samsung"/>\n', 'background-support="disable"'
+    with zipfile.ZipFile(WGT) as z:
+        items = [(i, z.read(i.filename)) for i in z.infolist()]
+    out = WGT.with_suffix('.tmp')
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+        for item, data in items:
+            if item.filename == 'config.xml':
+                text = data.decode('utf-8')
+                if text.count(profile) != 1 or text.count(off) != 1:
+                    sys.exit('app/config.xml changed: home_button no longer finds where its lines go.')
+                # The TV's own address, where it answers whether an app is in front.
+                text = text.replace(profile, HOME_BUTTON + '  <access origin="http://127.0.0.1" subdomains="false"/>\n' + profile)
+                data = text.replace(off, 'background-support="enable"').encode('utf-8')
+            z.writestr(item, data)
+    out.replace(WGT)
+
+
 def main(args):
     configure.main([a for a in args if a == '--generic'])
     DIST.mkdir(exist_ok=True)
     if WGT.exists():
         WGT.unlink()
     write_widget_archive(WGT, include_private=False, identity=IDENTITY)
+    if home_button():
+        add_home_button()
+        print('With home_button: FreeFrame keeps running behind the apps it opens (Settings tab > Home button).')
     if '--sign' in args:
         i = args.index('--sign')
         if i + 1 >= len(args):

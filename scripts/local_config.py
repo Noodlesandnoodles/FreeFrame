@@ -72,7 +72,7 @@ def load_settings(root=ROOT):
         raise ValueError('Unknown signing setting. See signing.example.json; do not put passwords in JSON.')
     if path.exists() and 'profile' not in config:
         raise ValueError('Set profile in .local/signing.json to your existing SDK certificate profile.')
-    profile = config.get('profile', 'FrameHome')
+    profile = config.get('profile', 'FreeFrame')
     if not isinstance(profile, str) or not profile.strip() or any(ord(char) < 32 for char in profile):
         raise ValueError('profile must be a non-empty certificate profile name.')
     identity = manifest_identity((root / 'app/config.xml').read_bytes())
