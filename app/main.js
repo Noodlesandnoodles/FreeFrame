@@ -534,6 +534,8 @@
   V.home = {
     key: function (t, k) {
       var f = t.f, h = S.c.home, U = utils(), x = axes(), i = ensureSel();
+      if (k === 'back') { f.zone = 'apps'; backOut(); return; }
+      resetBackOut();
       if (S.c.layout === 'list') { listHomeKey(t, k, i, U); return; }
       if (f.zone === 'picks') { picksKey(t, k); return; }
       if (f.zone === 'util') {
@@ -569,6 +571,18 @@
       if (f.zone === 'picks' && !hasPicks()) f.zone = 'apps';
     }
   };
+  /* FreeFrame: Back pressed 5 times in a row on Home opens Samsung's own home screen (no dialog). */
+  var BACK_OUT = 5, backCount = 0, backTimer = 0;
+  function resetBackOut() { if (backCount) hint(''); backCount = 0; clearTimeout(backTimer); }
+  function backOut() {
+    clearTimeout(backTimer);
+    backCount++;
+    if (backCount >= BACK_OUT) { resetBackOut(); perform('Samsung Home', FrameDevice.home); return; }
+    var left = BACK_OUT - backCount;
+    hint('Press Back ' + left + ' more time' + (left === 1 ? '' : 's') + ' for Samsung Home');
+    backTimer = setTimeout(function () { backCount = 0; hint(''); }, 3000);
+  }
+  function hint(text) { if (window.FreeFrame) FreeFrame.toast(text); }
   /* FreeFrame: Free My TV's trending picks, a row between the dock and the controls (dock layout only). */
   function hasPicks() { return !!window.FreeFrame && S.c.layout !== 'list' && FreeFrame.count() > 0; }
   function picksKey(t, k) {

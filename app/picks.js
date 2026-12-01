@@ -50,11 +50,14 @@
       range: 'H ' + Data.degrees(w.max) + '  L ' + Data.degrees(w.min)};
   }
 
+  /** A short line at the bottom of the screen; '' hides it. */
   function toast(text) {
+    if (!toastEl) toastEl = document.getElementById('pkToast');
     if (!toastEl) return;
+    clearTimeout(toastTimer);
+    if (!text) { toastEl.className = 'pk-toast'; return; }
     toastEl.textContent = text;
     toastEl.className = 'pk-toast is-on';
-    clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.className = 'pk-toast'; }, 3200);
   }
 
@@ -135,6 +138,7 @@
     weather: weather,
     render: render,
     open: open,
+    toast: toast,
     onChange: function (fn) { listeners.push(fn); },
     CARD: CARD
   };

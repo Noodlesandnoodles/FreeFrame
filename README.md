@@ -26,6 +26,7 @@ Free My TV's engine sits in `app/fmtv/` **unchanged**, so you can copy in its up
 - **Dock:** ← → moves between apps. OK opens one. ↑ goes to the picks row.
 - **Picks row:** ← → scrolls the row. OK opens the title in its app. ↑ goes to Art Mode, All apps and Settings. ↓ or Back returns to the dock.
 - **Controls:** ↓ returns to the picks row.
+- **Back 5 times** (anywhere on Home) opens Samsung's own home screen. A hint counts down; any other key cancels.
 
 Without a TMDB key, the picks row doesn't appear and the remote works exactly like CleanFrame.
 In the **List** layout, the weather still shows under the clock, but the picks row is hidden (the list takes up the screen).
@@ -62,14 +63,14 @@ Open <http://localhost:4795/home/?demo> to see the picks row with sample titles.
 
 ## Install on the TV
 
-Follow CleanFrame's guide: `docs/agent-tv-setup-guide.md` and the signing section of `docs/development.md`.
-In short: create your own Samsung certificate in Tizen Studio, put it in `.local/signing.json` (copy from
-`signing.example.json`), then run `npm run package` and `npm run tv:install`. `npm run package` runs `configure` first,
-so your key and city are built into the package.
+- **Windows:** follow **[docs/WINDOWS.md](docs/WINDOWS.md)**. It uses `scripts\windows_build.py` to build and sign
+  and `scripts\install_tv.py` to install (Free My TV's Python-only installer, no Samsung command-line tools needed).
+- **Mac/Linux:** the same two scripts work (`python3 scripts/windows_build.py --sign <profile>`, then
+  `python3 scripts/install_tv.py <TV IP>`), or use CleanFrame's own tools: `docs/agent-tv-setup-guide.md`.
 
-To undo, press the remote's Home button for Samsung's own home screen, or uninstall FreeFrame. FreeFrame doesn't
-change system settings. CleanFrame's optional "native Home" helpers make FreeFrame open at startup. Those helpers are
-a separate, riskier step: read CleanFrame's guide and keep its recovery values before using them.
+FreeFrame installs as its own app (`FreeFrm001.FreeFrame`), next to Samsung's. To get back to Samsung's home screen,
+press Back 5 times, or uninstall FreeFrame. It doesn't change any system settings. CleanFrame's optional "native
+Home" helpers (`scripts/native-home/`) are a separate, riskier step. They haven't been tested on a Q60C. Skip them.
 
 ## Checks
 
