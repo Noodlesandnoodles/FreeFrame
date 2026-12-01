@@ -112,8 +112,23 @@ try {
   const seen = [await dim(), await dim(), await dim()];
   check('night dimming switches on and off', seen.includes(true) && seen.includes(false), seen.join(','));
 
+  // 6. Picture frame: the Art Mode button, mats, next picture, and as the screensaver. AirPlay help.
+  await nav('back'); await nav('up', 'up', 'up'); check('controls reached', await zone() === 'util', await zone());
+  await nav('left', 'left', 'ok'); await page.waitForTimeout(500);
+  s = await state(); check('Art Mode opens the picture frame', !!s.frame && !s.frame.saver && s.frame.count > 0, JSON.stringify(s.frame));
+  check('a picture is showing', await page.evaluate(() => { const i = document.querySelector('.ff-pic.is-on'); return !!i && i.naturalWidth > 0; }));
+  const at = s.frame.i; await nav('right'); await page.waitForTimeout(400); check('Right shows the next picture', (await state()).frame.i !== at || s.frame.count === 1);
+  const mat = s.frame.mat; await nav('up'); check('Up changes the mat', (await state()).frame.mat !== mat);
+  await nav('back'); s = await state(); check('Back closes the frame', !s.frame && await zone() === 'util');
+  await page.evaluate(() => window.FreeFrame.idle()); await page.waitForTimeout(300);
+  s = await state(); check('idle shows the frame as screensaver', s.saver && !!s.frame && s.frame.saver, JSON.stringify(s.frame));
+  await nav('ok'); s = await state(); check('a key wakes it', !s.saver && !s.frame);
+  await nav('down'); await goTab('settings'); await nav('down'); for (let i = 0; i < 20; i++) await nav('left'); for (let i = 0; i < 13; i++) await nav('right');
+  await nav('ok'); s = await state(); check('AirPlay help opens', s.modal === 'help' && /AirPlay/.test(await page.textContent('.ff-help')), s.modal);
+  await nav('back');
+
   check('no page errors', !errors.length, errors.join(' | '));
-  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver and dimming ok (' + tmdb + ' TMDB requests).');
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming and picture frame ok (' + tmdb + ' TMDB requests).');
 } catch (e) {
   fail.push('check crashed: ' + e.message);
   console.error(e);

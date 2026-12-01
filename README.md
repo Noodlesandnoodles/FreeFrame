@@ -47,6 +47,35 @@ The row above the dock is a shelf with tabs. With the remote in the shelf, press
 Samsung apps don't share what you were watching, so there is no true "Continue Watching". Recent and My List are the
 replacement. Free My TV's web engine has no Trakt or Plex support either (that exists only in its Android app).
 
+## Picture frame (v1.2)
+
+The **Art Mode** button opens FreeFrame's own picture frame: a picture behind an ivory or charcoal mat, inside a thin
+dark frame, changing every few minutes. It is also the screensaver (Settings tab > Screensaver shows).
+
+![Picture frame](docs/freeframe-frame.png)
+
+- **In the frame:** ← → previous and next picture. ↑ ↓ changes the mat (Ivory, Charcoal, Full screen). OK shows the title. Back closes it.
+- **Pictures:** with nothing added it shows the bundled wallpapers. Add paintings and your own photos on the laptop, then build and install again:
+
+```powershell
+py scripts\get_art.py                                     # 12 Claude Monet paintings
+py scripts\get_art.py --artist "Vincent van Gogh" --count 6
+py scripts\get_art.py --add C:\Users\you\Pictures\beach.jpg  # your own photos (JPEG, PNG or WebP)
+py scripts\get_art.py --url <image address> --title "Mona Lisa" --artist "Leonardo da Vinci"
+py scripts\get_art.py --list
+```
+
+Paintings come from the Art Institute of Chicago's open-access collection; only works it marks public domain are taken.
+That museum has no Leonardo paintings, so add those one by one with `--url` (for example from Wikimedia Commons).
+Samsung's own Frame artwork is licensed through its Art Store and can't be copied into another app.
+A TV that has Samsung's Art Mode can use it instead: Settings tab > Art Mode button > Samsung.
+
+## iPhone photos and videos (AirPlay)
+
+AirPlay 2 is built into 2018+ Samsung TVs and works while FreeFrame is open; FreeFrame doesn't need to do anything.
+Settings tab > **iPhone / AirPlay** shows the steps on the TV. AirPlay takes over the whole screen, so FreeFrame can't
+put its mat around what you cast. To see a phone photo in the frame, copy it to the laptop and use `--add`.
+
 ## Remote control
 
 - **Dock:** ← → moves between apps. OK opens one. ↑ goes to the shelf.

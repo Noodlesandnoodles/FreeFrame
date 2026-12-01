@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.1';
+  var VERSION = '1.2';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -184,6 +184,7 @@
 
   // MARK: - Settings (on the TV)
 
+  var MATS = ['ivory', 'charcoal', 'none'], MAT_NAMES = {ivory: 'Ivory', charcoal: 'Charcoal', none: 'Full screen'}, EVERY = [1, 5, 15, 60];
   var DIM = ['off', 'auto', 'on'], SAVER = [0, 5, 10, 30], TEMP = ['auto', 'F', 'C'];
   function next(list, v) { return list[(list.indexOf(v) + 1) % list.length]; }
   function onOff(v) { return v ? T('On') : T('Off'); }
@@ -203,6 +204,12 @@
       {type: 'set', id: 'dim', t: 'Night dimming', v: dim === 'auto' ? 'Auto' : onOff(dim === 'on'), sub: dim === 'auto' ? 'After sunset' : 'Darkens the screen'},
       {type: 'set', id: 'saver', t: 'Screensaver', v: sv ? sv + ' min' : T('Off'), sub: 'Clock on black when idle'}
     ];
+    var mat = pref('frameMat', 'ivory'), every = pref('frameEvery', 5);
+    out.push({type: 'set', id: 'saverStyle', t: 'Screensaver shows', v: pref('saverStyle', 'art') === 'art' ? 'Picture frame' : 'Clock', sub: 'When idle'});
+    out.push({type: 'set', id: 'frameMat', t: 'Frame mat', v: MAT_NAMES[mat], sub: 'Border around pictures'});
+    out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: every + ' min', sub: artList().length + ' pictures'});
+    out.push({type: 'set', id: 'artButton', t: 'Art Mode button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
+    out.push({type: 'set', id: 'airplay', t: 'iPhone / AirPlay', v: 'How to', sub: 'Show photos and videos'});
     if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()), sub: 'Home in an app returns here'});
     out.push({type: 'set', id: 'about', t: 'About', v: 'FreeFrame ' + VERSION, sub: 'CleanFrame + Free My TV'});
     return out;
@@ -210,7 +217,12 @@
   function settingAction(id) {
     if (id === 'key' || id === 'city') { openInput(id); return; }
     if (id === 'services') { openServices(); return; }
-    if (id === 'temp') { Prefs.set('temperature', next(TEMP, Prefs.temperature())); }
+    if (id === 'airplay') { openAirplay(); return; }
+    if (id === 'saverStyle') setPref('saverStyle', pref('saverStyle', 'art') === 'art' ? 'clock' : 'art');
+    else if (id === 'frameMat') setPref('frameMat', next(MATS, pref('frameMat', 'ivory')));
+    else if (id === 'frameEvery') setPref('frameEvery', next(EVERY, pref('frameEvery', 5)));
+    else if (id === 'artButton') setPref('artButton', pref('artButton', 'frame') === 'frame' ? 'samsung' : 'frame');
+    else if (id === 'temp') { Prefs.set('temperature', next(TEMP, Prefs.temperature())); }
     else if (id === 'picks') setPref('showPicks', !showPicks());
     else if (id === 'weather') setPref('showWeather', !showWeather());
     else if (id === 'anim') { Prefs.set('hideAnimation', !Prefs.hideAnimation()); Data.keyChanged(); }
@@ -295,6 +307,16 @@
   var modal = null, modalEl = null;
   function closeModal() { modal = null; drawModal(); changed(); }
   function openDetail(p) { modal = {type: 'detail', p: p, b: 0}; drawModal(); }
+  function openAirplay() {
+    modal = {type: 'help', title: 'Show your iPhone on this TV (AirPlay)', lines: [
+      'AirPlay is built into this TV. It works while FreeFrame is open.',
+      '1. Put the iPhone and the TV on the same Wi-Fi.',
+      '2. First time only: TV Settings > All Settings > Connection > Apple AirPlay Settings > AirPlay On.',
+      '3. Photos or videos: open one on the iPhone, tap Share, then AirPlay, then this TV.',
+      '4. Whole screen: open Control Center, tap Screen Mirroring, then this TV.',
+      'The TV shows a code the first time. Type it on the iPhone.'], button: 'Open TV Settings'};
+    drawModal();
+  }
   function openServices() { modal = {type: 'choose', title: 'Services in your picks', what: 'services', i: 0}; drawModal(); }
   function openInput(what) {
     modal = {type: 'input', what: what, status: what === 'key' ? 'Type your TMDB API key, then press Done. Leave it empty to remove a key typed here.'
@@ -357,6 +379,9 @@
           closeModal(); toast('Weather set to ' + c.label + '.');
         }
       }
+    } else if (m.type === 'help') {
+      if (k === 'back') closeModal();
+      else if (k === 'ok') { closeModal(); if (window.FrameDevice && FrameDevice.settings) FrameDevice.settings(function (err) { if (err) toast('Open Settings with the remote’s Settings button.'); }); }
     } else if (m.type === 'input') {
       if (k === 'back') closeModal();
       else if (k === 'ok') { var i = document.getElementById('ffInput'); if (i) { try { i.focus(); } catch (e) {} } }
@@ -380,6 +405,10 @@
         + '<div class="ff-over">' + esc(i && i.o ? i.o : (i ? 'No description available.' : 'Loading details…')) + '</div>'
         + '<div class="ff-btns"><span class="ff-btn' + (m.b === 0 ? ' is-focus' : '') + '">Open in ' + esc(serviceName(p.app)) + '</span>'
         + '<span class="ff-btn' + (m.b === 1 ? ' is-focus' : '') + '">' + (inList(p) >= 0 ? 'Remove from My List' : 'Add to My List') + '</span></div></div></div>';
+    } else if (m.type === 'help') {
+      html = '<div class="ff-sheet ff-choose ff-help"><div class="ff-title">' + esc(m.title) + '</div>';
+      for (var l = 0; l < m.lines.length; l++) html += '<div class="ff-line">' + esc(m.lines[l]) + '</div>';
+      html += '<div class="ff-btns"><span class="ff-btn is-focus">' + esc(m.button) + '</span></div></div>';
     } else if (m.type === 'choose') {
       var rows = chooseRows();
       html = '<div class="ff-sheet ff-choose"><div class="ff-title">' + esc(m.title) + '</div>';
@@ -395,6 +424,65 @@
     }
     modalEl.innerHTML = html;
     modalEl.className = 'ff-modal is-on';
+  }
+
+  // MARK: - Picture frame: paintings and photos behind a mat, changing every few minutes
+
+  var frame = null, frameEl = null, frameTimer = 0, capTimer = 0;
+  /** The pictures: what scripts/get_art.py put in app/art/, or else the bundled wallpapers. */
+  function artList() {
+    var a = window.FREEFRAME_ART instanceof Array ? window.FREEFRAME_ART : [];
+    if (a.length) return a;
+    return (window.CleanFrameWallpapers || []).filter(function (w) { return w && w.src; }).map(function (w) { return {src: w.src, title: w.name || '', artist: ''}; });
+  }
+  function frameCaption(show) {
+    var cap = frameEl && frameEl.querySelector('.ff-cap'), a = frame && artList()[frame.i];
+    if (!cap || !a) return;
+    clearTimeout(capTimer);
+    cap.textContent = [a.title, a.artist, a.year].filter(function (x) { return !!x; }).join('  ·  ');
+    cap.className = 'ff-cap' + (show && cap.textContent ? ' is-on' : '');
+    if (show) capTimer = setTimeout(function () { cap.className = 'ff-cap'; }, 7000);
+  }
+  /** Shows picture i: loads it on the hidden layer, then fades the two layers over. A picture that won't load is skipped. */
+  function framePic(i, tries) {
+    var list = artList();
+    if (!frame || !list.length) return;
+    frame.i = (i % list.length + list.length) % list.length;
+    var pics = frameEl.querySelectorAll('.ff-pic'), back = pics[frame.layer ? 0 : 1], front = pics[frame.layer ? 1 : 0], mine = frame;
+    back.onload = function () {
+      if (frame !== mine) return;
+      back.className = 'ff-pic is-on'; front.className = 'ff-pic';
+      frame.layer = frame.layer ? 0 : 1;
+      frameCaption(!frame.saver);
+    };
+    back.onerror = function () { if (frame === mine && (tries || 0) < list.length) framePic(frame.i + 1, (tries || 0) + 1); };
+    back.src = list[frame.i].src;
+  }
+  function frameMat() { if (frameEl) frameEl.className = 'ff-frame is-on mat-' + pref('frameMat', 'ivory'); }
+  function openFrame(asSaver) {
+    if (!frameEl || frame || !artList().length) return false;
+    frame = {i: pref('frameAt', -1), layer: 0, saver: !!asSaver};
+    frameEl.innerHTML = '<div class="ff-mat"><img class="ff-pic" alt=""><img class="ff-pic" alt=""></div><div class="ff-cap"></div>';
+    frameMat();
+    framePic(frame.i + 1);
+    clearInterval(frameTimer);
+    frameTimer = setInterval(function () { if (frame && !document.hidden) framePic(frame.i + 1); }, pref('frameEvery', 5) * 60000);
+    return true;
+  }
+  function closeFrame() {
+    if (!frame) return;
+    setPref('frameAt', frame.i);
+    frame = null;
+    clearInterval(frameTimer);
+    frameEl.className = 'ff-frame'; frameEl.innerHTML = '';
+    armSaver();
+  }
+  function frameKey(k) {
+    if (k === 'back') closeFrame();
+    else if (k === 'left') framePic(frame.i - 1);
+    else if (k === 'right') framePic(frame.i + 1);
+    else if (k === 'up' || k === 'down') { setPref('frameMat', next(MATS, pref('frameMat', 'ivory'))); frameMat(); lastSig = ''; }
+    else if (k === 'ok') frameCaption(true);
   }
 
   // MARK: - Night dimming and screensaver
@@ -428,12 +516,16 @@
     clearTimeout(saverTimer);
     var mins = pref('saver', 10);
     if (!mins) return;
-    saverTimer = setTimeout(function () { if (!document.hidden && !modal) showSaver(true); else armSaver(); }, mins * 60000);
+    saverTimer = setTimeout(function () { if (!document.hidden && !modal && !frame) startSaver(); else armSaver(); }, mins * 60000);
   }
+  /** Idle: the picture frame, or the clock on black (Settings > Screensaver shows). */
+  function startSaver() { if (pref('saverStyle', 'art') !== 'art' || !openFrame(true)) showSaver(true); }
+  function sleeping() { return saverOn || (!!frame && frame.saver); }
   /** Any key: wakes the screensaver (and that key does nothing else), and starts the idle count again. */
   function wake() {
     armSaver();
-    if (!saverOn) return false;
+    if (!sleeping()) return false;
+    if (frame && frame.saver) closeFrame();
     showSaver(false);
     return true;
   }
@@ -508,6 +600,7 @@
   /** Every key goes through here first (main.js press). True when an overlay or the screensaver took it. */
   function key(k) {
     if (wake()) return true;
+    if (frame) { frameKey(k); return true; }
     if (modal) { modalKey(k); return true; }
     return false;
   }
@@ -523,13 +616,13 @@
     track = document.getElementById('picksTrack');
     strip = document.getElementById('picksLabel');
     toastEl = document.getElementById('pkToast');
-    dimEl = make('ff-dim'); modalEl = make('ff-modal'); saverEl = make('ff-saver');
+    frameEl = make('ff-frame'); dimEl = make('ff-dim'); modalEl = make('ff-modal'); saverEl = make('ff-saver');
     applyDim(); armSaver();
     setInterval(function () { applyDim(); }, 60000);
     // Before main.js sees a key: wake the screensaver, and leave typing to the text box.
     window.addEventListener('keydown', function (ev) {
       var typing = modal && modal.type === 'input' && document.activeElement && document.activeElement.id === 'ffInput';
-      if (saverOn) { wake(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      if (sleeping()) { wake(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       armSaver();
       if (!typing) return;
       ev.stopImmediatePropagation();
@@ -544,7 +637,7 @@
     readApps();
     setInterval(refresh, 15 * 60000);
     // Back from an app: the weather and picks may be stale, and apps may have been installed or removed.
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) { armSaver(); applyDim(); readApps(); } else showSaver(false); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { armSaver(); applyDim(); readApps(); } else { showSaver(false); if (frame && frame.saver) closeFrame(); } });
   }
 
   window.FreeFrame = {
@@ -559,7 +652,9 @@
     toast: toast,
     onChange: function (fn) { listeners.push(fn); },
     // For checks and the preview.
-    state: function () { var t = tabs(); return {tab: tabId, level: level, index: idx, tabs: t.map(function (x) { return x.id; }), modal: modal ? modal.type : '', saver: saverOn, dim: !!dimEl && /is-on/.test(dimEl.className), list: local.list.length, recent: local.recent.length}; },
-    idle: function () { showSaver(true); }
+    state: function () { var t = tabs(); return {tab: tabId, level: level, index: idx, tabs: t.map(function (x) { return x.id; }), modal: modal ? modal.type : '', saver: sleeping(), frame: frame ? {i: frame.i, saver: frame.saver, mat: pref('frameMat', 'ivory'), count: artList().length} : null, dim: !!dimEl && /is-on/.test(dimEl.className), list: local.list.length, recent: local.recent.length}; },
+    idle: function () { startSaver(); },
+    /** The Art Mode button: true when FreeFrame's own frame opened (else main.js asks Samsung's Art Mode). */
+    frame: function () { return pref('artButton', 'frame') === 'frame' && openFrame(false); }
   };
 }());

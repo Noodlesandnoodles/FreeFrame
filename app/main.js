@@ -498,7 +498,7 @@
     return { prev: v ? 'up' : 'left', next: v ? 'down' : 'right', out: v ? 'right' : 'up', inn: v ? 'left' : 'down' };
   }
   function utilAction(u) {
-    if (u === 'art') perform('Art Mode', FrameDevice.art);
+    if (u === 'art') { if (!(ffOn() && FreeFrame.frame())) perform('Art Mode', FrameDevice.art); }
     else if (u === 'apps') openApps();
     else openSettings();
   }

@@ -34,6 +34,15 @@ city, or put in your own. Add `hide_services=` for any service you don't pay for
 
 You can skip this step: FreeFrame's **Settings** tab on the TV lets you type the key and pick your city there.
 
+## 3b. Pictures for the frame (optional)
+
+```powershell
+py scripts\get_art.py
+```
+
+This downloads 12 public-domain Monet paintings for FreeFrame's picture frame. Add your own photos with
+`py scripts\get_art.py --add C:\path\photo.jpg`. Skip it and the frame shows the bundled wallpapers.
+
 ## 4. Turn on Developer Mode on the TV
 
 1. Find your laptop's IP: in PowerShell run `ipconfig` and note the **IPv4 Address** of your Wi-Fi adapter
