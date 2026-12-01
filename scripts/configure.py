@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'app' / 'fmtv' / 'config.js'
 
 GENERIC = {'tmdbKey': '', 'tmdbRegion': '', 'latitude': '', 'longitude': '', 'city': '', 'language': 'auto',
-           'currency': 'USD', 'temperature': 'auto', 'theme': 'auto', 'showCrypto': False, 'hideAnimation': False,
+           'temperature': 'auto', 'theme': 'auto', 'hideAnimation': False,
            'hideApps': [], 'hideServices': [], 'watchmodeKey': '', 'shelfApps': [], 'drawerFirst': False,
            'homeButton': False, 'openPicksIn': 'apps', 'clockFormat': '12', 'showWeather': True, 'showPicks': True}
 

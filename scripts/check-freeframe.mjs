@@ -116,6 +116,9 @@ try {
   await nav('back'); await nav('up', 'up', 'up'); check('controls reached', await zone() === 'util', await zone());
   await nav('left', 'left', 'ok'); await page.waitForTimeout(500);
   s = await state(); check('Art Mode opens the picture frame', !!s.frame && !s.frame.saver && s.frame.count > 0, JSON.stringify(s.frame));
+  check('white border is 2 inches on an 85-inch TV (52px of 1920)', s.frame.mat === 'white' && s.frame.border === 52, JSON.stringify(s.frame));
+  check('the border is pure white and the picture fills the rest', await page.evaluate(() => { const f = document.querySelector('.ff-frame'), i = document.querySelector('.ff-pic.is-on') || document.querySelector('.ff-pic');
+    return getComputedStyle(f).backgroundColor === 'rgb(255, 255, 255)' && i.style.left === '52px' && i.style.top === '52px' && i.style.width === '1816px' && i.style.height === '976px'; }));
   check('a picture is showing', await page.evaluate(() => { const i = document.querySelector('.ff-pic.is-on'); return !!i && i.naturalWidth > 0; }));
   const at = s.frame.i; await nav('right'); await page.waitForTimeout(400); check('Right shows the next picture', (await state()).frame.i !== at || s.frame.count === 1);
   const mat = s.frame.mat; await nav('up'); check('Up changes the mat', (await state()).frame.mat !== mat);
@@ -123,7 +126,7 @@ try {
   await page.evaluate(() => window.FreeFrame.idle()); await page.waitForTimeout(300);
   s = await state(); check('idle shows the frame as screensaver', s.saver && !!s.frame && s.frame.saver, JSON.stringify(s.frame));
   await nav('ok'); s = await state(); check('a key wakes it', !s.saver && !s.frame);
-  await nav('down'); await goTab('settings'); await nav('down'); for (let i = 0; i < 20; i++) await nav('left'); for (let i = 0; i < 13; i++) await nav('right');
+  await nav('down'); await goTab('settings'); await nav('down'); for (let i = 0; i < 20; i++) await nav('left'); for (let i = 0; i < 14; i++) await nav('right');
   await nav('ok'); s = await state(); check('AirPlay help opens', s.modal === 'help' && /AirPlay/.test(await page.textContent('.ff-help')), s.modal);
   await nav('back');
 

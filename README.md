@@ -19,7 +19,8 @@ a glass dock of your apps and Art Mode. It adds the data engine from
 | City from the TV's time zone, °F/°C, region-aware streaming catalogues | Free My TV `zones.js` + `strings.js` |
 | The glue: picks row, weather line, remote focus zone | FreeFrame (`app/picks.js`, `app/picks.css`, ~40 lines in `app/main.js`) |
 
-Free My TV's engine sits in `app/fmtv/` **unchanged**, so you can copy in its updates later.
+Free My TV's engine sits in `app/fmtv/`. One change was made to it: the crypto prices (Binance) were removed
+completely, so copying in a newer `data.js` would bring them back.
 
 ## What's on the shelf (v1.1)
 
@@ -47,25 +48,31 @@ The row above the dock is a shelf with tabs. With the remote in the shelf, press
 Samsung apps don't share what you were watching, so there is no true "Continue Watching". Recent and My List are the
 replacement. Free My TV's web engine has no Trakt or Plex support either (that exists only in its Android app).
 
-## Picture frame (v1.2)
+## Picture frame (v1.3)
 
-The **Art Mode** button opens FreeFrame's own picture frame: a picture behind an ivory or charcoal mat, inside a thin
-dark frame, changing every few minutes. It is also the screensaver (Settings tab > Screensaver shows).
+The **Art Mode** button opens FreeFrame's own picture frame: a pure white border of 2 inches on all four sides, with
+the picture filling everything inside it in landscape. It is also the screensaver (Settings tab > Screensaver shows).
 
 ![Picture frame](docs/freeframe-frame.png)
 
-- **In the frame:** ← → previous and next picture. ↑ ↓ changes the mat (Ivory, Charcoal, Full screen). OK shows the title. Back closes it.
-- **Pictures:** with nothing added it shows the bundled wallpapers. Add paintings and your own photos on the laptop, then build and install again:
+- **The 2 inches** are worked out from the TV's size (Settings tab > TV size, 85 in by default: 52 of the screen's 1920 points).
+- **In the frame:** ← → previous and next picture. ↑ ↓ switches between the white border and full screen. OK shows the title. Back closes it.
+- **Tall pictures** are cut to the landscape window from nearer the top, where a face usually is.
+- **Pictures:** with nothing added it shows the bundled landscape photos. Add paintings and your own photos on the laptop, then build and install again:
 
 ```powershell
-py scripts\get_art.py                                     # 12 Claude Monet paintings
-py scripts\get_art.py --artist "Vincent van Gogh" --count 6
+py scripts\get_art.py                                     # 15 paintings: scenic views, nature and portraits
+py scripts\get_art.py --artist "Claude Monet" --count 12
 py scripts\get_art.py --add C:\Users\you\Pictures\beach.jpg  # your own photos (JPEG, PNG or WebP)
 py scripts\get_art.py --url <image address> --title "Mona Lisa" --artist "Leonardo da Vinci"
 py scripts\get_art.py --list
+py scripts\get_art.py --remove <file name>
 ```
 
+The default 15 are landscapes and nature by Monet, Bierstadt, Inness, Homer, Pissarro, Cézanne, Sisley and Van Gogh,
+and portraits by Renoir, Cassatt, Sargent and Morisot, as far as the museum has them; very tall paintings are left out.
 Paintings come from the Art Institute of Chicago's open-access collection; only works it marks public domain are taken.
+Run `--list` afterwards and `--remove` any you don't like.
 That museum has no Leonardo paintings, so add those one by one with `--url` (for example from Wikimedia Commons).
 Samsung's own Frame artwork is licensed through its Art Store and can't be copied into another app.
 A TV that has Samsung's Art Mode can use it instead: Settings tab > Art Mode button > Samsung.

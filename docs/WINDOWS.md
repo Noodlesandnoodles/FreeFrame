@@ -40,7 +40,7 @@ You can skip this step: FreeFrame's **Settings** tab on the TV lets you type the
 py scripts\get_art.py
 ```
 
-This downloads 12 public-domain Monet paintings for FreeFrame's picture frame. Add your own photos with
+This downloads 15 public-domain paintings (scenic views, nature and portraits) for FreeFrame's picture frame. Add your own photos with
 `py scripts\get_art.py --add C:\path\photo.jpg`. Skip it and the frame shows the bundled wallpapers.
 
 ## 4. Turn on Developer Mode on the TV

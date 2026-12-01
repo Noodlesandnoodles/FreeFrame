@@ -1,6 +1,7 @@
 r"""Fill FreeFrame's picture frame (app/art/) with paintings and your own photos. Needs only Python.
 
-    py scripts\get_art.py                                   # 12 Claude Monet paintings
+    py scripts\get_art.py                                   # 15 paintings: scenic views, nature and portraits
+    py scripts\get_art.py --artist "Claude Monet" --count 12
     py scripts\get_art.py --artist "Vincent van Gogh" --count 6
     py scripts\get_art.py --add C:\Users\me\Pictures\beach.jpg C:\Users\me\Pictures\kids.png
     py scripts\get_art.py --url https://example.org/painting.jpg --title "Mona Lisa" --artist "Leonardo da Vinci"
@@ -17,6 +18,7 @@ import json
 import re
 import shutil
 import sys
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -30,6 +32,19 @@ API = 'https://api.artic.edu/api/v1'
 HEADERS = {'User-Agent': 'FreeFrame/1.2 (personal TV picture frame)', 'AIC-User-Agent': 'FreeFrame (personal TV picture frame)'}
 IMAGE_TYPES = {'.jpg', '.jpeg', '.png', '.webp'}
 BIG = 6 * 1024 * 1024
+# The default collection: (artist, how many, what to look for). Scenic views and nature first, then portraits.
+MIX = [
+    ('Claude Monet', 3, 'landscape'), ('Albert Bierstadt', 1, 'landscape'), ('George Inness', 1, 'landscape'),
+    ('Winslow Homer', 1, 'sea'), ('Camille Pissarro', 1, 'landscape'), ('Paul Cezanne', 1, 'landscape'),
+    ('Alfred Sisley', 1, 'landscape'), ('Vincent van Gogh', 1, 'landscape'),
+    ('Pierre-Auguste Renoir', 2, 'portrait'), ('Mary Cassatt', 1, 'portrait'), ('John Singer Sargent', 1, 'portrait'),
+    ('Berthe Morisot', 1, 'portrait'),
+]
+
+
+def fold(text):
+    """Lowercase without accents, so "Cezanne" finds "Cézanne"."""
+    return ''.join(c for c in unicodedata.normalize('NFD', str(text).lower()) if not unicodedata.combining(c))
 
 
 def load():
@@ -72,26 +87,36 @@ def is_image(data):
     return data[:3] == b'\xff\xd8\xff' or data[:8] == b'\x89PNG\r\n\x1a\n' or (data[:4] == b'RIFF' and data[8:12] == b'WEBP')
 
 
-def from_museum(artist, count, items, api):
-    """Public-domain paintings by `artist`, landscape ones first (they fill a TV better)."""
+def from_museum(artist, count, items, api, subject='', wide_only=False):
+    """Public-domain paintings by `artist`, landscape ones first (they fill a TV better). Returns how many it added.
+    wide_only leaves out tall pictures, which lose too much when cut to a TV's shape."""
     fields = 'id,title,artist_title,date_display,image_id,artwork_type_title,is_public_domain,thumbnail'
-    query = urllib.parse.urlencode({'q': artist, 'query[term][is_public_domain]': 'true', 'fields': fields, 'limit': 100})
+    query = urllib.parse.urlencode({'q': (artist + ' ' + subject).strip(), 'query[term][is_public_domain]': 'true', 'fields': fields, 'limit': 100})
     try:
         body = json.loads(fetch('%s/artworks/search?%s' % (api, query))[0].decode('utf-8'))
     except (OSError, ValueError) as e:
+        if wide_only:
+            print('  (couldn\'t search for %s: %s)' % (artist, e))
+            return 0
         sys.exit('Couldn\'t reach the museum (%s). Check your internet connection and try again.' % e)
     iiif = (body.get('config') or {}).get('iiif_url') or 'https://www.artic.edu/iiif/2'
     have = {i.get('source_id') for i in items}
-    wanted = artist.lower()
+    wanted = fold(artist.split()[-1])
     found = []
     for a in body.get('data') or []:
         if not a.get('is_public_domain') or not a.get('image_id') or ('aic:%s' % a.get('id')) in have:
             continue
-        if wanted not in str(a.get('artist_title') or '').lower() or a.get('artwork_type_title') != 'Painting':
+        if wanted not in fold(a.get('artist_title') or '') or a.get('artwork_type_title') != 'Painting':
             continue
         t = a.get('thumbnail') or {}
-        found.append((0 if (t.get('width') or 0) >= (t.get('height') or 1) else 1, len(found), a))
+        w, h = t.get('width') or 0, t.get('height') or 1
+        shape = 0 if w >= h else 1 if h <= 1.3 * w else 2
+        if wide_only and shape == 2:
+            continue
+        found.append((shape, len(found), a))
     found.sort(key=lambda x: x[:2])
+    if not found and wide_only:
+        return 0
     if not found:
         sys.exit('The museum has no public-domain paintings listed for "%s". Check the spelling (for example "Claude Monet"), '
                  'or add a picture yourself with --url or --add. It holds no paintings by Leonardo da Vinci.' % artist)
@@ -100,7 +125,7 @@ def from_museum(artist, count, items, api):
         if added >= count:
             break
         data = None
-        for width in (1686, 843):   # 843 is the size the museum always serves
+        for width in (3000, 1686, 843):   # largest first; 843 is the size the museum always serves
             try:
                 got = fetch('%s/%s/full/%d,/0/default.jpg' % (iiif, a['image_id'], width))[0]
             except OSError:
@@ -119,9 +144,27 @@ def from_museum(artist, count, items, api):
                       'source_id': 'aic:%s' % a.get('id')})
         added += 1
         print('  + %s (%s)' % (a.get('title'), a.get('date_display') or 'n.d.'))
+    if wide_only:
+        return added
     print('Added %d painting%s by %s.' % (added, '' if added == 1 else 's', artist))
     if added < count:
-        print('(The museum had only %d that fit.)' % added)
+        print('(The museum had only %d more that fit.)' % added)
+    return added
+
+
+def from_mix(total, items, api):
+    """The default collection: scenic views, nature and portraits by well-known painters, all public domain."""
+    got = 0
+    for artist, count, subject in MIX:
+        if got >= total:
+            break
+        got += from_museum(artist, min(count, total - got), items, api, subject, wide_only=True)
+    for artist in ('Claude Monet', 'Pierre-Auguste Renoir', 'Camille Pissarro'):   # top up if some painters had nothing
+        if got < total:
+            got += from_museum(artist, total - got, items, api, '', wide_only=True)
+    if not got:
+        sys.exit('Nothing could be downloaded. Check your internet connection and try again.')
+    print('Added %d paintings.' % got)
 
 
 def from_files(paths, items):
@@ -158,8 +201,8 @@ def from_url(url, title, artist, year, items):
 
 def main():
     ap = argparse.ArgumentParser(description='Fill FreeFrame\'s picture frame with paintings and your own photos.')
-    ap.add_argument('--artist', default='Claude Monet')
-    ap.add_argument('--count', type=int, default=12)
+    ap.add_argument('--artist', default='')
+    ap.add_argument('--count', type=int, default=0)
     ap.add_argument('--add', nargs='+', metavar='FILE', help='your own photos')
     ap.add_argument('--url', help='a picture on the web (the image file\'s own address)')
     ap.add_argument('--title', default='')
@@ -191,13 +234,17 @@ def main():
     elif args.add:
         from_files(args.add, items)
     elif args.url:
-        artist = args.artist if '--artist' in sys.argv else ''
-        from_url(args.url, args.title, artist, args.year, items)
+        from_url(args.url, args.title, args.artist, args.year, items)
     else:
-        if not 1 <= args.count <= 40:
+        count = args.count or (12 if args.artist else 15)
+        if not 1 <= count <= 40:
             sys.exit('--count must be between 1 and 40.')
-        print('Looking for public-domain paintings by %s ...' % args.artist)
-        from_museum(args.artist, args.count, items, args.api.rstrip('/'))
+        if args.artist:
+            print('Looking for public-domain paintings by %s ...' % args.artist)
+            from_museum(args.artist, count, items, args.api.rstrip('/'))
+        else:
+            print('Looking for public-domain scenic views, nature and portraits ...')
+            from_mix(count, items, args.api.rstrip('/'))
     save(items)
     size = sum((ART / i['file']).stat().st_size for i in items) / 1048576
     print('The frame now has %d picture%s (%.1f MB). Build and install again to put them on the TV.' % (len(items), '' if len(items) == 1 else 's', size))

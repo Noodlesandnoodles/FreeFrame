@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.2';
+  var VERSION = '1.3';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -184,7 +184,10 @@
 
   // MARK: - Settings (on the TV)
 
-  var MATS = ['ivory', 'charcoal', 'none'], MAT_NAMES = {ivory: 'Ivory', charcoal: 'Charcoal', none: 'Full screen'}, EVERY = [1, 5, 15, 60];
+  var MATS = ['white', 'none'], MAT_NAMES = {white: 'White, 2 inch', none: 'Full screen'}, EVERY = [1, 5, 15, 60], SIZES = [43, 50, 55, 65, 75, 85];
+  function mat() { return pref('frameMat', 'white') === 'none' ? 'none' : 'white'; }
+  /** Two inches in the stage's pixels, for this TV's diagonal (a 16:9 screen is 0.8716 of its diagonal wide). */
+  function borderPx() { return Math.round(2 * 1920 / (pref('tvSize', 85) * 0.8716)); }
   var DIM = ['off', 'auto', 'on'], SAVER = [0, 5, 10, 30], TEMP = ['auto', 'F', 'C'];
   function next(list, v) { return list[(list.indexOf(v) + 1) % list.length]; }
   function onOff(v) { return v ? T('On') : T('Off'); }
@@ -204,9 +207,10 @@
       {type: 'set', id: 'dim', t: 'Night dimming', v: dim === 'auto' ? 'Auto' : onOff(dim === 'on'), sub: dim === 'auto' ? 'After sunset' : 'Darkens the screen'},
       {type: 'set', id: 'saver', t: 'Screensaver', v: sv ? sv + ' min' : T('Off'), sub: 'Clock on black when idle'}
     ];
-    var mat = pref('frameMat', 'ivory'), every = pref('frameEvery', 5);
+    var every = pref('frameEvery', 5);
     out.push({type: 'set', id: 'saverStyle', t: 'Screensaver shows', v: pref('saverStyle', 'art') === 'art' ? 'Picture frame' : 'Clock', sub: 'When idle'});
-    out.push({type: 'set', id: 'frameMat', t: 'Frame mat', v: MAT_NAMES[mat], sub: 'Border around pictures'});
+    out.push({type: 'set', id: 'frameMat', t: 'Frame mat', v: MAT_NAMES[mat()], sub: 'Border around pictures'});
+    out.push({type: 'set', id: 'tvSize', t: 'TV size', v: pref('tvSize', 85) + ' in', sub: 'Keeps the border at 2 inches'});
     out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: every + ' min', sub: artList().length + ' pictures'});
     out.push({type: 'set', id: 'artButton', t: 'Art Mode button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
     out.push({type: 'set', id: 'airplay', t: 'iPhone / AirPlay', v: 'How to', sub: 'Show photos and videos'});
@@ -219,7 +223,8 @@
     if (id === 'services') { openServices(); return; }
     if (id === 'airplay') { openAirplay(); return; }
     if (id === 'saverStyle') setPref('saverStyle', pref('saverStyle', 'art') === 'art' ? 'clock' : 'art');
-    else if (id === 'frameMat') setPref('frameMat', next(MATS, pref('frameMat', 'ivory')));
+    else if (id === 'frameMat') setPref('frameMat', next(MATS, mat()));
+    else if (id === 'tvSize') setPref('tvSize', next(SIZES, pref('tvSize', 85)));
     else if (id === 'frameEvery') setPref('frameEvery', next(EVERY, pref('frameEvery', 5)));
     else if (id === 'artButton') setPref('artButton', pref('artButton', 'frame') === 'frame' ? 'samsung' : 'frame');
     else if (id === 'temp') { Prefs.set('temperature', next(TEMP, Prefs.temperature())); }
@@ -451,6 +456,8 @@
     var pics = frameEl.querySelectorAll('.ff-pic'), back = pics[frame.layer ? 0 : 1], front = pics[frame.layer ? 1 : 0], mine = frame;
     back.onload = function () {
       if (frame !== mine) return;
+      // A tall picture is cut to the landscape window from nearer its top, where a face usually is.
+      back.style.objectPosition = back.naturalHeight > back.naturalWidth ? '50% 22%' : '50% 50%';
       back.className = 'ff-pic is-on'; front.className = 'ff-pic';
       frame.layer = frame.layer ? 0 : 1;
       frameCaption(!frame.saver);
@@ -458,7 +465,17 @@
     back.onerror = function () { if (frame === mine && (tries || 0) < list.length) framePic(frame.i + 1, (tries || 0) + 1); };
     back.src = list[frame.i].src;
   }
-  function frameMat() { if (frameEl) frameEl.className = 'ff-frame is-on mat-' + pref('frameMat', 'ivory'); }
+  /** White: a pure white border of two inches on every side, the picture filling the rest. None: the whole screen. */
+  function frameMat() {
+    if (!frameEl) return;
+    var b = mat() === 'white' ? borderPx() : 0, pics = frameEl.querySelectorAll('.ff-pic'), cap = frameEl.querySelector('.ff-cap');
+    frameEl.className = 'ff-frame is-on mat-' + mat();
+    for (var i = 0; i < pics.length; i++) {
+      pics[i].style.left = b + 'px'; pics[i].style.top = b + 'px';
+      pics[i].style.width = (1920 - 2 * b) + 'px'; pics[i].style.height = (1080 - 2 * b) + 'px';
+    }
+    if (cap) { cap.style.height = (b || 52) + 'px'; cap.style.lineHeight = (b || 52) + 'px'; cap.style.right = (b + 12) + 'px'; }
+  }
   function openFrame(asSaver) {
     if (!frameEl || frame || !artList().length) return false;
     frame = {i: pref('frameAt', -1), layer: 0, saver: !!asSaver};
@@ -481,7 +498,7 @@
     if (k === 'back') closeFrame();
     else if (k === 'left') framePic(frame.i - 1);
     else if (k === 'right') framePic(frame.i + 1);
-    else if (k === 'up' || k === 'down') { setPref('frameMat', next(MATS, pref('frameMat', 'ivory'))); frameMat(); lastSig = ''; }
+    else if (k === 'up' || k === 'down') { setPref('frameMat', next(MATS, mat())); frameMat(); lastSig = ''; }
     else if (k === 'ok') frameCaption(true);
   }
 
@@ -652,7 +669,7 @@
     toast: toast,
     onChange: function (fn) { listeners.push(fn); },
     // For checks and the preview.
-    state: function () { var t = tabs(); return {tab: tabId, level: level, index: idx, tabs: t.map(function (x) { return x.id; }), modal: modal ? modal.type : '', saver: sleeping(), frame: frame ? {i: frame.i, saver: frame.saver, mat: pref('frameMat', 'ivory'), count: artList().length} : null, dim: !!dimEl && /is-on/.test(dimEl.className), list: local.list.length, recent: local.recent.length}; },
+    state: function () { var t = tabs(); return {tab: tabId, level: level, index: idx, tabs: t.map(function (x) { return x.id; }), modal: modal ? modal.type : '', saver: sleeping(), frame: frame ? {i: frame.i, saver: frame.saver, mat: mat(), border: borderPx(), count: artList().length} : null, dim: !!dimEl && /is-on/.test(dimEl.className), list: local.list.length, recent: local.recent.length}; },
     idle: function () { startSaver(); },
     /** The Art Mode button: true when FreeFrame's own frame opened (else main.js asks Samsung's Art Mode). */
     frame: function () { return pref('artButton', 'frame') === 'frame' && openFrame(false); }
