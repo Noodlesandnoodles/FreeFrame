@@ -1,0 +1,31 @@
+/* FreeFrame: Free My TV's weather and trending picks, in CleanFrame's glass. No gap/inset (Chromium 85, old flex). */
+
+/* Weather beside the clock */
+.cap-weather{display:flex;align-items:baseline;margin-top:6px;font-size:30px;line-height:40px;font-weight:500;letter-spacing:-.2px;color:rgba(255,255,255,.9);text-shadow:0 1px 2px rgba(0,0,0,.3);white-space:nowrap}
+.cap-weather .w-temp{font-weight:600;margin-right:14px}
+.cap-weather .w-range{margin-left:18px;opacity:.7;font-size:26px}
+.bg-dark .cap-weather,.bg-light .cap-weather{color:var(--ink);text-shadow:none}
+.l-list .cap-weather{justify-content:flex-end}
+
+/* Trending row: above the dock, dock layout only */
+.picks{position:absolute;left:208px;top:392px;width:1504px;height:262px;display:none;opacity:.9;transition:opacity var(--t) linear}
+.picks.is-on{display:block}
+.picks.is-awake{opacity:1}
+.pk-label{position:absolute;left:0;top:0;font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.2px;color:rgba(255,255,255,.86);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.bg-dark .pk-label,.bg-light .pk-label{color:var(--ink);text-shadow:none;opacity:.72}
+.pk-clip{position:absolute;left:-24px;top:36px;width:1552px;height:226px;overflow:hidden}
+.pk-track{position:absolute;left:24px;top:20px;height:186px;white-space:nowrap;transition:transform 260ms var(--ease)}
+.pk-card{position:relative;display:inline-block;vertical-align:top;width:288px;height:162px;margin-right:16px;border-radius:22px;overflow:hidden;background:rgba(255,255,255,.12);box-shadow:var(--plate-edge),0 10px 28px rgba(0,0,0,.22);transform:scale(1);transition:transform var(--t) var(--ease),box-shadow var(--t) linear}
+.pk-img{position:absolute;left:0;top:0;width:288px;height:162px;object-fit:cover;display:block}
+.pk-scrim{position:absolute;left:0;top:64px;width:288px;height:98px;background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.62))}
+.pk-text{position:absolute;left:16px;bottom:12px;width:256px;color:#fff;white-space:nowrap}
+.pk-title{font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.3px;overflow:hidden;text-overflow:ellipsis}
+.pk-meta{font-size:17px;line-height:22px;font-weight:500;opacity:0;max-height:0;overflow:hidden;text-overflow:ellipsis;transition:opacity var(--t) linear}
+.pk-card.is-focus{transform:scale(1.07);box-shadow:0 0 0 4px rgba(255,255,255,.92),0 18px 40px rgba(0,0,0,.36)}
+.pk-card.is-focus .pk-meta{opacity:.9;max-height:22px}
+
+/* A pick that couldn't open */
+.pk-toast{position:absolute;left:50%;top:960px;width:880px;margin-left:-440px;padding:16px 28px;border-radius:32px;background:rgba(20,22,24,.78);color:#fff;font-size:26px;line-height:32px;text-align:center;opacity:0;transition:opacity 160ms linear;pointer-events:none}
+.pk-toast.is-on{opacity:1}
+.pk-card.is-off{opacity:0}
+.pk-card{transition:transform var(--t) var(--ease),box-shadow var(--t) linear,opacity 200ms linear}
