@@ -302,7 +302,9 @@ try {
       p.__expectedFailures.push('/assets/materials/');
       await p.route('**/assets/materials/*', route => failImages ? route.abort('failed') : route.continue());
     });
-    await current.waitForFunction(() => window.ShoreQA && !ShoreQA.state().pending && !ShoreQA.ready());
+    // Polled on a timer: this page starts hidden with animation frames paused, and Playwright's default polling waits
+    // on animation frames, so it could only ever see the state on its first look (a race FreeFrame's extra scripts lost).
+    await current.waitForFunction(() => window.ShoreQA && typeof ShoreQA.state === 'function' && !ShoreQA.state().pending && !ShoreQA.ready(), null, { polling: 100 });
     const before = await stored();
     failImages = false;
     await current.evaluate(() => window.__setHidden(false)); await ready();
