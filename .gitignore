@@ -47,3 +47,10 @@ PP*.woff2
 # FreeFrame: your settings and the config generated from them can hold API keys.
 /config.properties
 /app/fmtv/config.js
+
+# FreeFrame: your own photos for the picture frame, and the art they get copied into.
+/photos/*
+!/photos/.gitkeep
+!/photos/README.md
+/app/art/*
+!/app/art/catalog.js

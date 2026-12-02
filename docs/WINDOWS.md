@@ -40,8 +40,9 @@ You can skip this step: FreeFrame's **Settings** tab on the TV lets you type the
 py scripts\get_art.py
 ```
 
-This downloads 15 public-domain paintings (scenic views, nature and portraits) for FreeFrame's picture frame. Add your own photos with
-`py scripts\get_art.py --add C:\path\photo.jpg`. Skip it and the frame shows the bundled wallpapers.
+This downloads 15 public-domain paintings (scenic views, nature and portraits). For your own photos, copy them into
+the **`photos\`** folder in the project — that folder is read every time you push. Skip both and the frame shows the
+bundled wallpapers.
 
 ## 4. Turn on Developer Mode on the TV
 
@@ -98,8 +99,17 @@ py scripts\install_tv.py 192.168.1.50
 
 ## Updating later
 
-Change `config.properties` or get a new FreeFrame version, then run the two commands in step 8 again. Use the **same
-`FreeFrame` profile**: the TV only updates an app signed with the same certificate.
+One command does everything — settings, photos, build, sign, install:
+
+```powershell
+py scripts\push.py 192.168.68.107
+```
+
+After the first run it remembers the address, so later it's just `py scripts\push.py`. Use this whenever you add or
+remove photos, change `config.properties`, or get a new FreeFrame version. It always signs with the same `FreeFrame`
+profile, which the TV requires for updates.
+
+Add `--skip-photos` to leave the picture frame alone, or `--no-install` to build without sending it.
 
 ## If something goes wrong
 

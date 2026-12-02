@@ -3,6 +3,7 @@ r"""Fill FreeFrame's picture frame (app/art/) with paintings and your own photos
     py scripts\get_art.py                                   # 15 paintings: scenic views, nature and portraits
     py scripts\get_art.py --artist "Claude Monet" --count 12
     py scripts\get_art.py --artist "Vincent van Gogh" --count 6
+    py scripts\get_art.py --sync                            # import everything in the photos\ folder
     py scripts\get_art.py --add C:\Users\me\Pictures\beach.jpg C:\Users\me\Pictures\kids.png
     py scripts\get_art.py --url https://example.org/painting.jpg --title "Mona Lisa" --artist "Leonardo da Vinci"
     py scripts\get_art.py --list
@@ -26,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'app' / 'art'
+PHOTOS = ROOT / 'photos'
 MANIFEST = ART / 'art.json'
 CATALOG = ART / 'catalog.js'
 API = 'https://api.artic.edu/api/v1'
@@ -167,6 +169,51 @@ def from_mix(total, items, api):
     print('Added %d paintings.' % got)
 
 
+def sync_photos(items):
+    """Mirror the photos folder: copy in anything new, drop photos whose file is gone. Paintings are untouched."""
+    PHOTOS.mkdir(exist_ok=True)
+    on_disk, heic = {}, []
+    for p in sorted(PHOTOS.rglob('*')):
+        if not p.is_file() or p.name == '.gitkeep' or p.name.lower() == 'readme.md':
+            continue
+        if p.suffix.lower() in ('.heic', '.heif'):
+            heic.append(p.name)
+        elif p.suffix.lower() in IMAGE_TYPES:
+            on_disk[str(p.relative_to(PHOTOS)).replace('\\', '/')] = p
+
+    mine = {i.get('photo'): i for i in items if i.get('photo')}
+    added = removed = 0
+    for key in sorted(set(mine) - set(on_disk)):
+        (ART / mine[key]['file']).unlink(missing_ok=True)
+        items.remove(mine[key])
+        print('  - %s (no longer in photos\\)' % key)
+        removed += 1
+    for key in sorted(set(on_disk) - set(mine)):
+        src = on_disk[key]
+        name = free_name(slug(src.stem, 'photo'), src.suffix.lower(), items)
+        ART.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, ART / name)
+        items.append({'file': name, 'title': '', 'artist': '', 'year': '', 'source': 'your own photo', 'photo': key})
+        big = '  (large: %.0f MB, slow to load on the TV)' % (src.stat().st_size / 1048576) if src.stat().st_size > BIG else ''
+        print('  + %s%s' % (key, big))
+        added += 1
+
+    if heic:
+        print('')
+        print('  %d iPhone .heic photo%s skipped -- the TV cannot read that format:' % (len(heic), '' if len(heic) == 1 else 's'))
+        for n in heic[:8]:
+            print('    ' + n)
+        if len(heic) > 8:
+            print('    ... and %d more' % (len(heic) - 8))
+        print('  Convert them to JPEG (open in the Photos app, Save as), or set the iPhone to')
+        print('  Settings > Camera > Formats > Most Compatible so new photos are JPEG.')
+    if not added and not removed:
+        print('  Nothing new. %d photo%s already in the frame.' % (len(mine), '' if len(mine) == 1 else 's'))
+    else:
+        print('Photos: %d added, %d removed.' % (added, removed))
+    return added + removed
+
+
 def from_files(paths, items):
     for raw in paths:
         p = Path(raw).expanduser()
@@ -203,6 +250,7 @@ def main():
     ap = argparse.ArgumentParser(description='Fill FreeFrame\'s picture frame with paintings and your own photos.')
     ap.add_argument('--artist', default='')
     ap.add_argument('--count', type=int, default=0)
+    ap.add_argument('--sync', action='store_true', help='import everything in the photos\\ folder')
     ap.add_argument('--add', nargs='+', metavar='FILE', help='your own photos')
     ap.add_argument('--url', help='a picture on the web (the image file\'s own address)')
     ap.add_argument('--title', default='')
@@ -216,7 +264,8 @@ def main():
 
     if args.list:
         for i in items:
-            print('%-44s %s' % (i['file'], '  ·  '.join(x for x in (i.get('title'), i.get('artist'), i.get('year')) if x)))
+            what = '  ·  '.join(x for x in (i.get('title'), i.get('artist'), i.get('year')) if x)
+            print('%-44s %s' % (i['file'], what or ('your photo: ' + i['photo'] if i.get('photo') else 'your photo')))
         print('%d picture%s. With none, the frame shows the bundled wallpapers.' % (len(items), '' if len(items) == 1 else 's'))
         return
     if args.clear:
@@ -233,6 +282,9 @@ def main():
         print('Removed %d.' % len(gone))
     elif args.add:
         from_files(args.add, items)
+    elif args.sync:
+        print('Checking the photos\\ folder ...')
+        sync_photos(items)
     elif args.url:
         from_url(args.url, args.title, args.artist, args.year, items)
     else:

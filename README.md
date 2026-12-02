@@ -48,9 +48,9 @@ The row above the dock is a shelf with tabs. With the remote in the shelf, press
 Samsung apps don't share what you were watching, so there is no true "Continue Watching". Recent and My List are the
 replacement. Free My TV's web engine has no Trakt or Plex support either (that exists only in its Android app).
 
-## Picture frame (v1.3)
+## Picture frame (v1.4)
 
-The **Art Mode** button opens FreeFrame's own picture frame: a pure white border of 2 inches on all four sides, with
+The **Picture frame** button (top row of the home screen) opens it: a pure white border of 2 inches on all four sides, with
 the picture filling everything inside it in landscape. It is also the screensaver (Settings tab > Screensaver shows).
 
 ![Picture frame](docs/freeframe-frame.png)
@@ -60,11 +60,29 @@ the picture filling everything inside it in landscape. It is also the screensave
 - **Tall pictures** are cut to the landscape window from nearer the top, where a face usually is.
 - **Pictures:** with nothing added it shows the bundled landscape photos. Add paintings and your own photos on the laptop, then build and install again:
 
+### Your own photos: the `photos\` folder
+
+Drop family photos into the **`photos\`** folder in the project, then run one command:
+
+```powershell
+py scripts\push.py 192.168.68.107
+```
+
+That reads your settings, picks up the photos, builds, signs and installs — about a minute. After the first run the
+TV's address is remembered, so later it's just `py scripts\push.py`.
+
+The folder is mirrored: add a photo and it appears on the TV, delete one and it goes. Subfolders are fine.
+Paintings downloaded by `get_art.py` are left alone either way. `.jpg`, `.png` and `.webp` work; iPhone `.heic`
+files are skipped with a note on converting them (`photos/README.md` explains).
+
+### Paintings
+
 ```powershell
 py scripts\get_art.py                                     # 15 paintings: scenic views, nature and portraits
 py scripts\get_art.py --artist "Claude Monet" --count 12
 py scripts\get_art.py --add C:\Users\you\Pictures\beach.jpg  # your own photos (JPEG, PNG or WebP)
 py scripts\get_art.py --url <image address> --title "Mona Lisa" --artist "Leonardo da Vinci"
+py scripts\get_art.py --sync                               # just re-read the photos\ folder
 py scripts\get_art.py --list
 py scripts\get_art.py --remove <file name>
 ```

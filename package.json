@@ -1,6 +1,6 @@
 {
   "name": "freeframe",
-  "version": "1.1.0",
+  "version": "1.4.0",
   "private": true,
   "description": "CleanFrame's Samsung Frame home screen with Free My TV's weather and trending picks.",
   "scripts": {
@@ -19,7 +19,9 @@
     "check:device": "node --test scripts/test-device.mjs",
     "check:performance": "node scripts/check-performance.mjs",
     "configure": "python3 scripts/configure.py",
-    "check:freeframe": "node scripts/check-freeframe.mjs"
+    "check:freeframe": "node scripts/check-freeframe.mjs",
+    "push": "python3 scripts/push.py",
+    "photos": "python3 scripts/get_art.py --sync"
   },
   "devDependencies": {
     "eslint": "10.13.0",

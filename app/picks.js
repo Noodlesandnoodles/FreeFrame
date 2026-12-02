@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.3';
+  var VERSION = '1.4';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -212,7 +212,7 @@
     out.push({type: 'set', id: 'frameMat', t: 'Frame mat', v: MAT_NAMES[mat()], sub: 'Border around pictures'});
     out.push({type: 'set', id: 'tvSize', t: 'TV size', v: pref('tvSize', 85) + ' in', sub: 'Keeps the border at 2 inches'});
     out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: every + ' min', sub: artList().length + ' pictures'});
-    out.push({type: 'set', id: 'artButton', t: 'Art Mode button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
+    out.push({type: 'set', id: 'artButton', t: 'Frame button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
     out.push({type: 'set', id: 'airplay', t: 'iPhone / AirPlay', v: 'How to', sub: 'Show photos and videos'});
     if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()), sub: 'Home in an app returns here'});
     out.push({type: 'set', id: 'about', t: 'About', v: 'FreeFrame ' + VERSION, sub: 'CleanFrame + Free My TV'});
@@ -671,7 +671,7 @@
     // For checks and the preview.
     state: function () { var t = tabs(); return {tab: tabId, level: level, index: idx, tabs: t.map(function (x) { return x.id; }), modal: modal ? modal.type : '', saver: sleeping(), frame: frame ? {i: frame.i, saver: frame.saver, mat: mat(), border: borderPx(), count: artList().length} : null, dim: !!dimEl && /is-on/.test(dimEl.className), list: local.list.length, recent: local.recent.length}; },
     idle: function () { startSaver(); },
-    /** The Art Mode button: true when FreeFrame's own frame opened (else main.js asks Samsung's Art Mode). */
+    /** The Picture frame button: true when FreeFrame's own frame opened (else main.js asks Samsung's Art Mode). */
     frame: function () { return pref('artButton', 'frame') === 'frame' && openFrame(false); }
   };
 }());
