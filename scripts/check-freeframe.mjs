@@ -126,12 +126,50 @@ try {
   await page.evaluate(() => window.FreeFrame.idle()); await page.waitForTimeout(300);
   s = await state(); check('idle shows the frame as screensaver', s.saver && !!s.frame && s.frame.saver, JSON.stringify(s.frame));
   await nav('ok'); s = await state(); check('a key wakes it', !s.saver && !s.frame);
-  await nav('down'); await goTab('settings'); await nav('down'); for (let i = 0; i < 20; i++) await nav('left'); for (let i = 0; i < 14; i++) await nav('right');
+  await nav('down'); await goTab('settings'); await nav('down'); for (let i = 0; i < 24; i++) await nav('left'); for (let i = 0; i < 16; i++) await nav('right');
   await nav('ok'); s = await state(); check('AirPlay help opens', s.modal === 'help' && /AirPlay/.test(await page.textContent('.ff-help')), s.modal);
   await nav('back');
 
+  // 7. iCloud shared album: the 330 partition redirect, resilient size matching, and clear errors.
+  const CORS = { 'access-control-allow-origin': '*' };
+  const ALBUM = 'B0GWxxxTESTxx';
+  const STREAM = { photos: [
+    { photoGuid: 'G1', caption: 'Beach day', dateCreated: '2025-07-14T10:00:00Z', derivatives: {
+      342: { checksum: 'c1a', width: '342' }, 1366: { checksum: 'c1b', width: '1366' }, 2048: { checksum: 'c1c', width: '2048' } } },
+    { photoGuid: 'G2', caption: '', dateCreated: '2024-12-25T09:30:00Z', derivatives: { 1366: { checksum: 'c2b', width: '1366' } } },
+    { photoGuid: 'G3', caption: 'no derivatives', derivatives: {} } ], streamCtag: 'ctag1' };
+  // Deliberately NOT the sizes the code would have picked: a photo must survive iCloud returning another size.
+  const ASSETS = { items: {
+    c1c: { url_location: 'cvws.icloud-content.com', url_path: '/B/one.jpg' },
+    c2b: { url_location: 'cvws.icloud-content.com', url_path: '/B/two.jpg' } } };
+  const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  let partitionsTried = 0;
+  await page.route('https://*-sharedstreams.icloud.com/**', async r => {
+    const u = new URL(r.request().url());
+    const json = (status, body) => r.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!u.hostname.startsWith('p52')) { partitionsTried++; return json(330, { 'X-Apple-MMe-Host': 'p52-sharedstreams.icloud.com' }); }
+    if (!u.pathname.startsWith('/' + ALBUM + '/')) return json(400, { error: 'bad token' });
+    return json(200, u.pathname.endsWith('/webstream') ? STREAM : ASSETS);
+  });
+  await page.route('https://cvws.icloud-content.com/**', r => r.fulfill({ status: 200, headers: CORS, contentType: 'image/png', body: PIXEL }));
+
+  check('a link that is not an album is refused', await page.evaluate(() => window.Album.set('hello there')) === false);
+  await page.evaluate(() => window.Album.set('https://www.icloud.com/sharedalbum/#B0GWxxxTESTxx'));
+  await page.waitForFunction(() => window.Album.status().state !== 'loading', null, { timeout: 15000 }).catch(() => {});
+  const album = await page.evaluate(() => ({ status: window.Album.status(), photos: window.Album.photos() }));
+  check('the 330 partition redirect is followed', partitionsTried > 0, partitionsTried);
+  check('both usable photos arrive, whatever size iCloud returns', album.status.state === 'ok' && album.photos.length === 2, JSON.stringify(album.status));
+  check('captions and dates are read', album.photos[0] && album.photos[0].title === 'Beach day' && album.photos[0].year === 'July 2025', JSON.stringify(album.photos[0]));
+  check('album photos join the frame', (await page.evaluate(() => { const s = window.FreeFrame.state(); return s.frame ? s.frame.count : (window.FreeFrame.frame(), window.FreeFrame.state().frame.count); })) >= 2);
+  const clock = await page.evaluate(() => { const c = document.querySelector('.ff-clock'); return { text: c && c.textContent, on: c && /is-on/.test(c.className) }; });
+  check('the clock shows in the frame border', clock.on && /\d/.test(clock.text || ''), JSON.stringify(clock));
+  await nav('back');
+  const bad = await page.evaluate(async () => { window.Album.set('https://www.icloud.com/sharedalbum/#B0WRONGTOKENX'); await new Promise(r => setTimeout(r, 2500)); return window.Album.status(); });
+  check('a rejected album explains itself', bad.state === 'error' && /album link/i.test(bad.message), JSON.stringify(bad));
+  await page.evaluate(() => window.Album.set(''));
+
   check('no page errors', !errors.length, errors.join(' | '));
-  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming and picture frame ok (' + tmdb + ' TMDB requests).');
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame and iCloud album ok (' + tmdb + ' TMDB requests).');
 } catch (e) {
   fail.push('check crashed: ' + e.message);
   console.error(e);

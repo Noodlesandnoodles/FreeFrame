@@ -12,7 +12,7 @@ export default [{
       setTimeout: 'readonly', clearTimeout: 'readonly', Promise: 'readonly',
       FrameDevice: 'readonly', tizen: 'readonly',
       // FreeFrame: picks.js, and the Free My TV engine it drives.
-      FreeFrame: 'readonly', Data: 'readonly', TV: 'readonly', Prefs: 'readonly', location: 'readonly', setInterval: 'readonly', clearInterval: 'readonly', XMLHttpRequest: 'readonly'
+      FreeFrame: 'readonly', Album: 'readonly', Data: 'readonly', TV: 'readonly', Prefs: 'readonly', location: 'readonly', setInterval: 'readonly', clearInterval: 'readonly', XMLHttpRequest: 'readonly'
     }
   },
   rules: {

@@ -48,7 +48,7 @@ The row above the dock is a shelf with tabs. With the remote in the shelf, press
 Samsung apps don't share what you were watching, so there is no true "Continue Watching". Recent and My List are the
 replacement. Free My TV's web engine has no Trakt or Plex support either (that exists only in its Android app).
 
-## Picture frame (v1.4)
+## Picture frame (v1.6)
 
 The **Picture frame** button (top row of the home screen) opens it: a pure white border of 2 inches on all four sides, with
 the picture filling everything inside it in landscape. It is also the screensaver (Settings tab > Screensaver shows).
@@ -56,9 +56,22 @@ the picture filling everything inside it in landscape. It is also the screensave
 ![Picture frame](docs/freeframe-frame.png)
 
 - **The 2 inches** are worked out from the TV's size (Settings tab > TV size, 85 in by default: 52 of the screen's 1920 points).
+- **Clock:** the time, optionally with the temperature, sits in the white border (Settings tab > Clock on frame).
 - **In the frame:** ← → previous and next picture. ↑ ↓ switches between the white border and full screen. OK shows the title. Back closes it.
 - **Tall pictures** are cut to the landscape window from nearer the top, where a face usually is.
 - **Pictures:** with nothing added it shows the bundled landscape photos. Add paintings and your own photos on the laptop, then build and install again:
+
+### Photos from your iPhone (no laptop)
+
+Settings tab > **iPhone album**: paste the link to an iCloud Shared Album and the TV pulls photos from it by
+itself, refreshing every 25 minutes. Add a photo on the phone and it reaches the frame without a rebuild.
+
+To make one: iPhone **Photos > Albums > + > New Shared Album**, add photos, then open the album >
+**people icon > Public Website > copy the link** (it looks like `https://www.icloud.com/sharedalbum/#B0...`).
+
+Apple publishes no API for this; `app/album.js` uses the calls the iCloud web viewer makes, so **it may break
+without warning**. Every failure is reported in that Settings row rather than hidden, and the frame keeps
+working from local photos and paintings regardless. Clearing the link stops it.
 
 ### Your own photos: the `photos\` folder
 

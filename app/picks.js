@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.5';
+  var VERSION = '1.6';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -184,6 +184,17 @@
 
   // MARK: - Settings (on the TV)
 
+  var CLOCKS = ['off', 'time', 'both'], CLOCK_NAMES = {off: 'Off', time: 'Time', both: 'Time + weather'};
+  function albumValue() {
+    if (!window.Album || !Album.has()) return 'Not set';
+    var st = Album.status();
+    return st.state === 'ok' ? st.count + ' photo' + (st.count === 1 ? '' : 's') : st.state === 'loading' ? 'Loading\u2026' : 'Problem';
+  }
+  function albumSub() {
+    if (!window.Album || !Album.has()) return 'Add photos from your phone';
+    var st = Album.status();
+    return st.state === 'error' ? st.message : 'From your iCloud shared album';
+  }
   var MATS = ['white', 'none'], MAT_NAMES = {white: 'White, 2 inch', none: 'Full screen'}, EVERY = [1, 5, 15, 60], SIZES = [43, 50, 55, 65, 75, 85];
   function mat() { return pref('frameMat', 'white') === 'none' ? 'none' : 'white'; }
   /** Two inches in the stage's pixels, for this TV's diagonal (a 16:9 screen is 0.8716 of its diagonal wide). */
@@ -213,6 +224,8 @@
     out.push({type: 'set', id: 'tvSize', t: 'TV size', v: pref('tvSize', 85) + ' in', sub: 'Keeps the border at 2 inches'});
     out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: every + ' min', sub: artList().length + ' pictures'});
     out.push({type: 'set', id: 'artButton', t: 'Frame button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
+    out.push({type: 'set', id: 'album', t: 'iPhone album', v: albumValue(), sub: albumSub()});
+    out.push({type: 'set', id: 'frameClock', t: 'Clock on frame', v: CLOCK_NAMES[pref('frameClock', 'time')], sub: 'In the white border'});
     out.push({type: 'set', id: 'airplay', t: 'iPhone / AirPlay', v: 'How to', sub: 'Show photos and videos'});
     if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()), sub: 'Home in an app returns here'});
     out.push({type: 'set', id: 'about', t: 'About', v: 'FreeFrame ' + VERSION, sub: 'CleanFrame + Free My TV'});
@@ -222,6 +235,8 @@
     if (id === 'key' || id === 'city') { openInput(id); return; }
     if (id === 'services') { openServices(); return; }
     if (id === 'airplay') { openAirplay(); return; }
+    if (id === 'album') { openInput('album'); return; }
+    if (id === 'frameClock') { setPref('frameClock', next(CLOCKS, pref('frameClock', 'time'))); drawClock(); }
     if (id === 'saverStyle') setPref('saverStyle', pref('saverStyle', 'art') === 'art' ? 'clock' : 'art');
     else if (id === 'frameMat') setPref('frameMat', next(MATS, mat()));
     else if (id === 'tvSize') setPref('tvSize', next(SIZES, pref('tvSize', 85)));
@@ -325,6 +340,7 @@
   function openServices() { modal = {type: 'choose', title: 'Services in your picks', what: 'services', i: 0}; drawModal(); }
   function openInput(what) {
     modal = {type: 'input', what: what, status: what === 'key' ? 'Type your TMDB API key, then press Done. Leave it empty to remove a key typed here.'
+      : what === 'album' ? 'Paste the iCloud shared album link, then press Done. Leave it empty to stop using the album.'
       : 'Type a city name, then press Done.'};
     drawModal();
     setTimeout(function () { var i = document.getElementById('ffInput'); if (i) { try { i.focus(); } catch (e) {} } }, 50);
@@ -340,6 +356,14 @@
     var input = document.getElementById('ffInput'), text = input ? String(input.value).trim() : '', m = modal;
     if (!m || m.type !== 'input') return;
     if (input) { try { input.blur(); } catch (e) {} }
+    if (m.what === 'album') {
+      if (!window.Album) { closeModal(); toast('This build has no album support.'); return; }
+      if (!Album.set(text)) { m.status = 'That doesn\u2019t look like an iCloud shared album link (OK to edit).'; drawModal(true); return; }
+      lastSig = '';
+      closeModal();
+      toast(text ? 'Looking for the album\u2026' : 'Album removed.');
+      return;
+    }
     if (m.what === 'key') {
       if (!text) { Prefs.set('tmdbKey', undefined); Data.keyChanged(); closeModal(); toast('Using the key from your build.'); return; }
       m.status = 'Checking the key…'; drawModal(true);
@@ -423,7 +447,7 @@
       if (!rows.length) html += '<div class="ff-over">No streaming apps were found on this TV.</div>';
       html += '</div>';
     } else {
-      html = '<div class="ff-sheet ff-choose"><div class="ff-title">' + esc(m.what === 'key' ? T('TMDB key') : T('City')) + '</div>'
+      html = '<div class="ff-sheet ff-choose"><div class="ff-title">' + esc(m.what === 'key' ? T('TMDB key') : m.what === 'album' ? 'iPhone album' : T('City')) + '</div>'
         + '<input id="ffInput" class="ff-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300">'
         + '<div class="ff-over" id="ffStatus">' + esc(m.status) + '</div></div>';
     }
@@ -433,10 +457,11 @@
 
   // MARK: - Picture frame: paintings and photos behind a mat, changing every few minutes
 
-  var frame = null, frameEl = null, frameTimer = 0, capTimer = 0;
+  var frame = null, frameEl = null, frameTimer = 0, capTimer = 0, clockTimer = 0;
   /** The pictures: what scripts/get_art.py put in app/art/, or else the bundled wallpapers. */
   function artList() {
-    var a = window.FREEFRAME_ART instanceof Array ? window.FREEFRAME_ART : [];
+    var a = (window.FREEFRAME_ART instanceof Array ? window.FREEFRAME_ART : []).slice();
+    if (window.Album) a = a.concat(Album.photos());
     if (a.length) return a;
     return (window.CleanFrameWallpapers || []).filter(function (w) { return w && w.src; }).map(function (w) { return {src: w.src, title: w.name || '', artist: ''}; });
   }
@@ -466,9 +491,21 @@
     back.src = list[frame.i].src;
   }
   /** White: a pure white border of two inches on every side, the picture filling the rest. None: the whole screen. */
+  /** Time, and optionally the temperature, in the frame's border. Settings tab > Clock on frame. */
+  function drawClock() {
+    var node = frameEl && frameEl.querySelector('.ff-clock');
+    if (!node) return;
+    var how = pref('frameClock', 'time');
+    if (how === 'off') { node.className = 'ff-clock'; node.textContent = ''; return; }
+    var w = how === 'both' && weather();
+    node.textContent = clockNow() + (w ? '   ' + w.temp : '');
+    node.className = 'ff-clock is-on';
+  }
   function frameMat() {
     if (!frameEl) return;
     var b = mat() === 'white' ? borderPx() : 0, pics = frameEl.querySelectorAll('.ff-pic'), cap = frameEl.querySelector('.ff-cap');
+    var clock = frameEl.querySelector('.ff-clock');
+    if (clock) { clock.style.height = (b || 52) + 'px'; clock.style.lineHeight = (b || 52) + 'px'; clock.style.left = (b + 12) + 'px'; }
     frameEl.className = 'ff-frame is-on mat-' + mat();
     for (var i = 0; i < pics.length; i++) {
       pics[i].style.left = b + 'px'; pics[i].style.top = b + 'px';
@@ -479,8 +516,11 @@
   function openFrame(asSaver) {
     if (!frameEl || frame || !artList().length) return false;
     frame = {i: pref('frameAt', -1), layer: 0, saver: !!asSaver};
-    frameEl.innerHTML = '<div class="ff-mat"><img class="ff-pic" alt=""><img class="ff-pic" alt=""></div><div class="ff-cap"></div>';
+    frameEl.innerHTML = '<div class="ff-mat"><img class="ff-pic" alt=""><img class="ff-pic" alt=""></div>'
+      + '<div class="ff-clock"></div><div class="ff-cap"></div>';
     frameMat();
+    drawClock();
+    clockTimer = setInterval(drawClock, 20000);
     framePic(frame.i + 1);
     clearInterval(frameTimer);
     frameTimer = setInterval(function () { if (frame && !document.hidden) framePic(frame.i + 1); }, pref('frameEvery', 5) * 60000);
@@ -491,6 +531,7 @@
     setPref('frameAt', frame.i);
     frame = null;
     clearInterval(frameTimer);
+    clearInterval(clockTimer);
     frameEl.className = 'ff-frame'; frameEl.innerHTML = '';
     armSaver();
   }
@@ -647,6 +688,10 @@
       if (c === 13 || c === 65376) { ev.preventDefault(); submitInput(); }          // Enter, or the TV keyboard's Done
       else if (c === 27 || c === 10009 || c === 65385) { ev.preventDefault(); closeModal(); }   // Esc, Back, the keyboard's Cancel
     }, true);
+    if (window.Album) {
+      Album.onChange(function () { lastSig = ''; if (frame) framePic(frame.i); changed(); });
+      Album.start();
+    }
     if (!hasEngine || DEMO) { setTimeout(changed, 0); return; }
     if (Prefs.cards() < 6) Prefs.set('cards', 6);   // the engine's widest choice: more titles for the tabs
     if (TV.canReturnHome) TV.returnHome(Prefs.homeReturns());
