@@ -503,20 +503,24 @@ try {
     await current.waitForSelector('[data-action="apps.open.' + EXTRA + '"]');
     check('Retry displays real installed names', (await current.locator('[data-action^="apps.open."]').count()) === 12);
   });
-  await run('Native icon and failed-image fallback', async () => {
+  await run('Monochrome tiles ignore the TV native icon', async () => {
+    // FreeFrame draws every app tile monochrome, so a TV-supplied colour icon must never be rendered and an
+    // unbranded app must always fall back to readable initials.
     await page({ catalog: CATALOG.map(a => a.id === EXTRA ? { ...a, iconPath: '/home/assets/icons/netflix.svg' } : a) });
     await library();
-    await current.waitForFunction(id => { const row = document.querySelector('[data-action="apps.open.' + id + '"]'); const img = row && row.querySelector('img'); return img && img.complete && img.naturalWidth > 0; }, EXTRA);
-    check('Unbranded installed app uses its native icon', await current.evaluate(id => { const img = document.querySelector('[data-action="apps.open.' + id + '"] img'); return img && getComputedStyle(img).display !== 'none' && img.parentNode.classList.contains('has-native-icon'); }, EXTRA));
-    current.__expectedFailures.push('/missing-native-icon.png');
-    await current.evaluate(id => { __tv.catalog.find(a => a.id === id).iconPath = '/home/assets/icons/missing-native-icon.png'; }, EXTRA);
-    await library();
-    await current.waitForFunction(id => { const img = document.querySelector('[data-action="apps.open.' + id + '"] img'); return img && img.src.includes('/missing-native-icon.png') && img.complete; }, EXTRA);
-    const fallback = await current.evaluate(id => {
-      const row = document.querySelector('[data-action="apps.open.' + id + '"]'), mark = row.querySelector('.native-icon'), img = mark && mark.querySelector('img');
-      return { html: row.innerHTML, src: img && img.src, imageDisplay: img && getComputedStyle(img).display, initialsVisibility: mark && getComputedStyle(mark.firstChild).visibility, complete: img && img.complete, width: img && img.naturalWidth, text: row.textContent };
+    await current.waitForSelector('[data-action="apps.open.' + EXTRA + '"]');
+    const tile = await current.evaluate(id => {
+      const row = document.querySelector('[data-action="apps.open.' + id + '"]'), mark = row.querySelector('.monogram');
+      return { images: row.querySelectorAll('img').length, nativeMarks: row.querySelectorAll('.native-icon,[data-native-icon]').length,
+        hasMonogram: !!mark, initials: mark && mark.firstChild.textContent, initialsVisibility: mark && getComputedStyle(mark.firstChild).visibility, text: row.innerText };
     }, EXTRA);
-    check('Failed native icon leaves readable initials and app name', fallback.imageDisplay === 'none' && fallback.initialsVisibility === 'visible' && fallback.text.includes('Family'), fallback);
+    check('A TV-supplied colour icon is not rendered', tile.images === 0 && tile.nativeMarks === 0, tile);
+    check('Unbranded app keeps readable initials and its name', tile.hasMonogram && tile.initialsVisibility === 'visible' && tile.text.includes('Family'), tile);
+    const ring = await current.evaluate(() => {
+      const m = document.querySelector('.monogram span');
+      return { ring: getComputedStyle(m, '::after').opacity, letter: getComputedStyle(m).color };
+    });
+    check('Letter tile reads at the same weight as a logo', Number(ring.ring) >= 0.6, ring);
   });
   await run('Catalogue response after closing and reopening', async () => {
     await page();

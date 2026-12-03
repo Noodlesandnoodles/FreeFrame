@@ -101,6 +101,13 @@ AirPlay 2 is built into 2018+ Samsung TVs and works while FreeFrame is open; Fre
 Settings tab > **iPhone / AirPlay** shows the steps on the TV. AirPlay takes over the whole screen, so FreeFrame can't
 put its mat around what you cast. To see a phone photo in the frame, copy it to the laptop and use `--add`.
 
+## App tiles
+
+Every app tile is drawn monochrome in the theme's ink colour: a white brand logo where CleanFrame bundles one
+(Netflix, YouTube, Disney+, Prime Video, Apple TV, Spotify, Max and a few more), and the app's initials in a ringed
+tile otherwise. The TV's own full-colour app icons are deliberately not used, so the dock stays one consistent weight
+against any wallpaper.
+
 ## Remote control
 
 - **Dock:** ← → moves between apps. OK opens one. ↑ goes to the shelf.
