@@ -7,7 +7,7 @@ a glass dock of your apps and Art Mode. It adds the data engine from
 [Free My TV](https://github.com/simbasjungles/free-my-tv), which brings live weather and a row of
 **"Trending on your apps"** picks. There are no ads, no sponsored rows and no tracking.
 
-![FreeFrame home: clock and weather, trending picks row, glass dock](docs/freeframe-home.png)
+![FreeFrame home: clock, weather, shelf and the monochrome app dock](docs/freeframe-home.png)
 
 ## What came from where
 
