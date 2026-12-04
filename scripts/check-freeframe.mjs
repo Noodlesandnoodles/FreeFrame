@@ -161,8 +161,22 @@ try {
   check('both usable photos arrive, whatever size iCloud returns', album.status.state === 'ok' && album.photos.length === 2, JSON.stringify(album.status));
   check('captions and dates are read', album.photos[0] && album.photos[0].title === 'Beach day' && album.photos[0].year === 'July 2025', JSON.stringify(album.photos[0]));
   check('album photos join the frame', (await page.evaluate(() => { const s = window.FreeFrame.state(); return s.frame ? s.frame.count : (window.FreeFrame.frame(), window.FreeFrame.state().frame.count); })) >= 2);
-  const clock = await page.evaluate(() => { const c = document.querySelector('.ff-clock'); return { text: c && c.textContent, on: c && /is-on/.test(c.className) }; });
-  check('the clock shows in the frame border', clock.on && /\d/.test(clock.text || ''), JSON.stringify(clock));
+  const clock = await page.evaluate(() => {
+    const f = document.querySelector('.ff-face'), r = f.getBoundingClientRect();
+    return { on: /is-on/.test(f.className), left: Math.round(r.left), top: Math.round(r.top),
+      digital: document.querySelector('.ff-digital').textContent, under: document.querySelector('.ff-under').textContent,
+      hour: document.querySelector('.ff-hour').getAttribute('transform') };
+  });
+  check('a big analog clock sits in the top-left of the frame', clock.on && clock.left < 300 && clock.top < 300, JSON.stringify(clock));
+  check('its hands are set', /rotate\([\d.]+ 100 100\)/.test(clock.hour || ''), clock.hour);
+  check('the time reads under the clock face', /\d/.test(clock.digital || ''), clock.digital);
+  check('the weather reads under the time', /\u00b0/.test(clock.under || ''), clock.under);
+  const ticked = await page.evaluate(async () => {
+    const was = document.querySelector('.ff-sec').getAttribute('transform');
+    await new Promise(r => setTimeout(r, 2100));
+    return was !== document.querySelector('.ff-sec').getAttribute('transform');
+  });
+  check('the second hand moves', ticked);
   await nav('back');
   const bad = await page.evaluate(async () => { window.Album.set('https://www.icloud.com/sharedalbum/#B0WRONGTOKENX'); await new Promise(r => setTimeout(r, 2500)); return window.Album.status(); });
   check('a rejected album explains itself', bad.state === 'error' && /album link/i.test(bad.message), JSON.stringify(bad));

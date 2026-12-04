@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.6';
+  var VERSION = '1.7';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -184,7 +184,7 @@
 
   // MARK: - Settings (on the TV)
 
-  var CLOCKS = ['off', 'time', 'both'], CLOCK_NAMES = {off: 'Off', time: 'Time', both: 'Time + weather'};
+  var CLOCKS = ['off', 'border', 'analog'], CLOCK_NAMES = {off: 'Off', border: 'Small, in the border', analog: 'Big analog clock'};
   function albumValue() {
     if (!window.Album || !Album.has()) return 'Not set';
     var st = Album.status();
@@ -225,7 +225,7 @@
     out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: every + ' min', sub: artList().length + ' pictures'});
     out.push({type: 'set', id: 'artButton', t: 'Frame button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
     out.push({type: 'set', id: 'album', t: 'iPhone album', v: albumValue(), sub: albumSub()});
-    out.push({type: 'set', id: 'frameClock', t: 'Clock on frame', v: CLOCK_NAMES[pref('frameClock', 'time')], sub: 'In the white border'});
+    out.push({type: 'set', id: 'frameClock', t: 'Clock on frame', v: CLOCK_NAMES[pref('frameClock', 'analog')], sub: 'Shown on the picture'});
     out.push({type: 'set', id: 'airplay', t: 'iPhone / AirPlay', v: 'How to', sub: 'Show photos and videos'});
     if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()), sub: 'Home in an app returns here'});
     out.push({type: 'set', id: 'about', t: 'About', v: 'FreeFrame ' + VERSION, sub: 'CleanFrame + Free My TV'});
@@ -236,7 +236,7 @@
     if (id === 'services') { openServices(); return; }
     if (id === 'airplay') { openAirplay(); return; }
     if (id === 'album') { openInput('album'); return; }
-    if (id === 'frameClock') { setPref('frameClock', next(CLOCKS, pref('frameClock', 'time'))); drawClock(); }
+    if (id === 'frameClock') { setPref('frameClock', next(CLOCKS, pref('frameClock', 'analog'))); drawClock(); }
     if (id === 'saverStyle') setPref('saverStyle', pref('saverStyle', 'art') === 'art' ? 'clock' : 'art');
     else if (id === 'frameMat') setPref('frameMat', next(MATS, mat()));
     else if (id === 'tvSize') setPref('tvSize', next(SIZES, pref('tvSize', 85)));
@@ -491,21 +491,55 @@
     back.src = list[frame.i].src;
   }
   /** White: a pure white border of two inches on every side, the picture filling the rest. None: the whole screen. */
-  /** Time, and optionally the temperature, in the frame's border. Settings tab > Clock on frame. */
+  /** The clock on the frame. Settings tab > Clock on frame:
+      'analog' a big face in the top-left corner with the time and weather beneath it, 'border' the old small line. */
   function drawClock() {
-    var node = frameEl && frameEl.querySelector('.ff-clock');
-    if (!node) return;
-    var how = pref('frameClock', 'time');
-    if (how === 'off') { node.className = 'ff-clock'; node.textContent = ''; return; }
-    var w = how === 'both' && weather();
-    node.textContent = clockNow() + (w ? '   ' + w.temp : '');
-    node.className = 'ff-clock is-on';
+    if (!frameEl) return;
+    var how = pref('frameClock', 'analog'), small = frameEl.querySelector('.ff-clock'), big = frameEl.querySelector('.ff-face');
+    if (small) {
+      small.className = 'ff-clock' + (how === 'border' ? ' is-on' : '');
+      var w = how === 'border' && weather();
+      small.textContent = how === 'border' ? clockNow() + (w ? '   ' + w.temp : '') : '';
+    }
+    if (!big) return;
+    big.className = 'ff-face' + (how === 'analog' ? ' is-on' : '');
+    if (how !== 'analog') return;
+    var now = new Date(), hours = now.getHours() % 12, mins = now.getMinutes(), secs = now.getSeconds();
+    hand(big, 'hour', hours * 30 + mins * 0.5);
+    hand(big, 'min', mins * 6 + secs * 0.1);
+    hand(big, 'sec', secs * 6);
+    var wx = weather(), digital = big.querySelector('.ff-digital'), under = big.querySelector('.ff-under');
+    if (digital) digital.textContent = clockNow();
+    if (under) under.textContent = wx ? wx.temp + '   ' + wx.text : '';
+  }
+  function hand(root, name, degrees) {
+    var node = root.querySelector('.ff-' + name);
+    if (node) node.setAttribute('transform', 'rotate(' + degrees.toFixed(2) + ' 100 100)');
+  }
+  /** The clock face: ticks every hour, three hands, drawn once when the frame opens. */
+  function faceHtml() {
+    var ticks = '', i;
+    for (i = 0; i < 12; i++) {
+      var big = i % 3 === 0;
+      ticks += '<line x1="100" y1="' + (big ? 14 : 17) + '" x2="100" y2="' + (big ? 28 : 25) + '" stroke-width="' + (big ? 5 : 3)
+        + '" stroke-linecap="round" transform="rotate(' + (i * 30) + ' 100 100)"/>';
+    }
+    return '<div class="ff-face"><svg class="ff-dial" viewBox="0 0 200 200" aria-hidden="true">'
+      + '<circle class="ff-disc" cx="100" cy="100" r="96"/>'
+      + '<g class="ff-ticks">' + ticks + '</g>'
+      + '<line class="ff-hand ff-hour" x1="100" y1="108" x2="100" y2="50" stroke-width="7" stroke-linecap="round"/>'
+      + '<line class="ff-hand ff-min" x1="100" y1="112" x2="100" y2="30" stroke-width="5" stroke-linecap="round"/>'
+      + '<line class="ff-hand ff-sec" x1="100" y1="118" x2="100" y2="26" stroke-width="2" stroke-linecap="round"/>'
+      + '<circle class="ff-pin" cx="100" cy="100" r="5"/></svg>'
+      + '<div class="ff-digital"></div><div class="ff-under"></div></div>';
   }
   function frameMat() {
     if (!frameEl) return;
     var b = mat() === 'white' ? borderPx() : 0, pics = frameEl.querySelectorAll('.ff-pic'), cap = frameEl.querySelector('.ff-cap');
     var clock = frameEl.querySelector('.ff-clock');
     if (clock) { clock.style.height = (b || 52) + 'px'; clock.style.lineHeight = (b || 52) + 'px'; clock.style.left = (b + 12) + 'px'; }
+    var face = frameEl.querySelector('.ff-face');
+    if (face) { face.style.left = (b + 46) + 'px'; face.style.top = (b + 46) + 'px'; }
     frameEl.className = 'ff-frame is-on mat-' + mat();
     for (var i = 0; i < pics.length; i++) {
       pics[i].style.left = b + 'px'; pics[i].style.top = b + 'px';
@@ -517,10 +551,10 @@
     if (!frameEl || frame || !artList().length) return false;
     frame = {i: pref('frameAt', -1), layer: 0, saver: !!asSaver};
     frameEl.innerHTML = '<div class="ff-mat"><img class="ff-pic" alt=""><img class="ff-pic" alt=""></div>'
-      + '<div class="ff-clock"></div><div class="ff-cap"></div>';
+      + faceHtml() + '<div class="ff-clock"></div><div class="ff-cap"></div>';
     frameMat();
     drawClock();
-    clockTimer = setInterval(drawClock, 20000);
+    clockTimer = setInterval(drawClock, 1000);
     framePic(frame.i + 1);
     clearInterval(frameTimer);
     frameTimer = setInterval(function () { if (frame && !document.hidden) framePic(frame.i + 1); }, pref('frameEvery', 5) * 60000);

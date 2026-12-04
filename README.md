@@ -48,7 +48,7 @@ The row above the dock is a shelf with tabs. With the remote in the shelf, press
 Samsung apps don't share what you were watching, so there is no true "Continue Watching". Recent and My List are the
 replacement. Free My TV's web engine has no Trakt or Plex support either (that exists only in its Android app).
 
-## Picture frame (v1.6)
+## Picture frame (v1.7)
 
 The **Picture frame** button (top row of the home screen) opens it: a pure white border of 2 inches on all four sides, with
 the picture filling everything inside it in landscape. It is also the screensaver (Settings tab > Screensaver shows).
@@ -56,7 +56,7 @@ the picture filling everything inside it in landscape. It is also the screensave
 ![Picture frame](docs/freeframe-frame.png)
 
 - **The 2 inches** are worked out from the TV's size (Settings tab > TV size, 85 in by default: 52 of the screen's 1920 points).
-- **Clock:** the time, optionally with the temperature, sits in the white border (Settings tab > Clock on frame).
+- **Clock:** a big analog face in the top-left of the picture, with the time and the weather stacked beneath it. Settings tab > Clock on frame switches between that, a small line in the white border, and off.
 - **In the frame:** ← → previous and next picture. ↑ ↓ switches between the white border and full screen. OK shows the title. Back closes it.
 - **Tall pictures** are cut to the landscape window from nearer the top, where a face usually is.
 - **Pictures:** with nothing added it shows the bundled landscape photos. Add paintings and your own photos on the laptop, then build and install again:
