@@ -196,6 +196,7 @@ tmdb.org, themoviedb.org, open-meteo.com and watchmode.com.
 
 ## Licence
 
-MIT, from both projects. See `LICENSE-cleanframe` (© Nathan Clark) and `LICENSE-free-my-tv`
-(© Free My TV contributors). Fonts, photos and logos keep their own terms in `THIRD_PARTY_NOTICES.md`.
+MIT. FreeFrame's own code (the shelf, picture frame, iCloud album, build and install scripts) is
+© 2026 surajgarugu. It derives from two MIT projects whose notices are kept in full: `LICENSE-cleanframe`
+(© Nathan Clark) and `LICENSE-free-my-tv` (© Free My TV contributors). All three notices are in `LICENSE`. Fonts, photos and logos keep their own terms in `THIRD_PARTY_NOTICES.md`.
 CleanFrame's original README is in `docs/CLEANFRAME-README.md`.
