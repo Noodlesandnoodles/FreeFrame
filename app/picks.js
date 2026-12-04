@@ -516,23 +516,17 @@
     var node = root.querySelector('.ff-' + name);
     if (node) node.setAttribute('transform', 'rotate(' + degrees.toFixed(2) + ' 100 100)');
   }
-  /** The clock face: ticks every hour, three hands, drawn once when the frame opens. */
+  /** The clock: three hands and the pin they turn on, with no dial behind them. Drawn once when the frame opens. */
   function faceHtml() {
-    var ticks = '', i;
-    for (i = 0; i < 12; i++) {
-      var big = i % 3 === 0;
-      ticks += '<line x1="100" y1="' + (big ? 14 : 17) + '" x2="100" y2="' + (big ? 28 : 25) + '" stroke-width="' + (big ? 5 : 3)
-        + '" stroke-linecap="round" transform="rotate(' + (i * 30) + ' 100 100)"/>';
-    }
     return '<div class="ff-face"><svg class="ff-dial" viewBox="0 0 200 200" aria-hidden="true">'
-      + '<circle class="ff-disc" cx="100" cy="100" r="96"/>'
-      + '<g class="ff-ticks">' + ticks + '</g>'
-      + '<line class="ff-hand ff-hour" x1="100" y1="108" x2="100" y2="50" stroke-width="7" stroke-linecap="round"/>'
-      + '<line class="ff-hand ff-min" x1="100" y1="112" x2="100" y2="30" stroke-width="5" stroke-linecap="round"/>'
-      + '<line class="ff-hand ff-sec" x1="100" y1="118" x2="100" y2="26" stroke-width="2" stroke-linecap="round"/>'
-      + '<circle class="ff-pin" cx="100" cy="100" r="5"/></svg>'
+      + '<g class="ff-hands">'
+      + '<line class="ff-hand ff-hour" x1="100" y1="112" x2="100" y2="46" stroke-width="8" stroke-linecap="round"/>'
+      + '<line class="ff-hand ff-min" x1="100" y1="118" x2="100" y2="22" stroke-width="6" stroke-linecap="round"/>'
+      + '<line class="ff-hand ff-sec" x1="100" y1="124" x2="100" y2="16" stroke-width="2.5" stroke-linecap="round"/>'
+      + '<circle class="ff-pin" cx="100" cy="100" r="5.5"/></g></svg>'
       + '<div class="ff-digital"></div><div class="ff-under"></div></div>';
   }
+
   function frameMat() {
     if (!frameEl) return;
     var b = mat() === 'white' ? borderPx() : 0, pics = frameEl.querySelectorAll('.ff-pic'), cap = frameEl.querySelector('.ff-cap');

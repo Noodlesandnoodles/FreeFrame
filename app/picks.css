@@ -100,15 +100,14 @@
 .mat-none .ff-clock{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 .ff-clock.is-on{opacity:1}
 
-/* Big analog clock, top-left on the picture, with the time and weather stacked under it.
-   A soft dark disc keeps it readable over a bright photo or a dark one. */
+/* Big analog clock, top-left on the picture: three bare hands, no dial behind them.
+   A drop shadow does the work the dial used to, so the hands stay visible over a bright photo. */
 .ff-face{position:absolute;width:260px;display:none;text-align:center}
 .ff-face.is-on{display:block}
-.ff-dial{display:block;width:260px;height:260px;filter:drop-shadow(0 4px 14px rgba(0,0,0,.45))}
-.ff-disc{fill:rgba(18,20,24,.46);stroke:rgba(255,255,255,.72);stroke-width:2}
-.ff-ticks line{stroke:rgba(255,255,255,.85)}
+.ff-dial{display:block;width:260px;height:260px}
+.ff-hands{filter:drop-shadow(0 2px 5px rgba(0,0,0,.75))}
 .ff-hand{stroke:#fff}
 .ff-sec{stroke:#e8604c}
 .ff-pin{fill:#fff}
-.ff-digital{margin-top:14px;font-size:50px;line-height:58px;font-weight:300;letter-spacing:-1px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6);white-space:nowrap}
+.ff-digital{margin-top:10px;font-size:62px;line-height:70px;font-weight:600;letter-spacing:-1.4px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.7);white-space:nowrap}
 .ff-under{margin-top:2px;font-size:25px;line-height:32px;font-weight:500;color:rgba(255,255,255,.9);text-shadow:0 2px 8px rgba(0,0,0,.6);white-space:nowrap}
