@@ -1,6 +1,6 @@
 r"""Push FreeFrame to the TV: photos in, package built and signed, installed. One command.
 
-    py scripts\push.py 192.168.68.107      # first time: give the TV's address
+    py scripts\push.py 192.168.1.50      # first time: give the TV's address
     py scripts\push.py                     # after that: it remembers
 
 What it does, in order:
@@ -63,7 +63,7 @@ def main(argv):
 
     ip = ip or saved.get('ip')
     if install and not ip:
-        sys.exit("Give the TV's address the first time, for example:\n    py scripts\\push.py 192.168.68.107\n"
+        sys.exit("Give the TV's address the first time, for example:\n    py scripts\\push.py 192.168.1.50\n"
                  "It's on the TV under Settings > General (or Connection) > Network > Network Status.")
 
     total = 4 - (1 if skip_photos else 0) - (0 if install else 1)

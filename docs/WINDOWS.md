@@ -102,7 +102,7 @@ py scripts\install_tv.py 192.168.1.50
 One command does everything — settings, photos, build, sign, install:
 
 ```powershell
-py scripts\push.py 192.168.68.107
+py scripts\push.py 192.168.1.50
 ```
 
 After the first run it remembers the address, so later it's just `py scripts\push.py`. Use this whenever you add or

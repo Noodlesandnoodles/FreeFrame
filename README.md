@@ -78,7 +78,7 @@ working from local photos and paintings regardless. Clearing the link stops it.
 Drop family photos into the **`photos\`** folder in the project, then run one command:
 
 ```powershell
-py scripts\push.py 192.168.68.107
+py scripts\push.py 192.168.1.50
 ```
 
 That reads your settings, picks up the photos, builds, signs and installs — about a minute. After the first run the
