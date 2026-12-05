@@ -63,7 +63,8 @@ the picture filling everything inside it in landscape. It is also the screensave
 - **Screensaver speed:** the screensaver follows that same speed unless you give it its own (Settings tab > Screensaver speed: 10, 20, 30, 45 sec, 2 or 5 min).
 - **In the frame:** ← → previous and next picture. ↑ ↓ switches between the white border and full screen. OK shows the title. Back closes it.
 - **Tall pictures** are cut to the landscape window from nearer the top, where a face usually is.
-- **Pictures:** with nothing added it shows the bundled landscape photos. Add paintings and your own photos on the laptop, then build and install again:
+- **Pictures:** the home screen's own 15 wallpapers plus your photos, from the `photos\` folder and the iCloud album. Downloaded paintings are left out unless you turn them on. Each source has its own on/off in the Settings tab: **Wallpapers in frame**, **Paintings in frame**, **iPhone album**.
+- **Older note:** with nothing added at all it falls back to the bundled wallpapers. Add paintings and your own photos on the laptop, then build and install again:
 
 ### Photos from your iPhone (no laptop)
 

@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.1';
+  var VERSION = '2.2';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -193,6 +193,11 @@
     // and anything unrecognised, as no choice at all and use the current default.
     return CLOCKS.indexOf(v) >= 0 ? v : 'analog';
   }
+  function countKind(kind) {
+    var all = window.FREEFRAME_ART instanceof Array ? window.FREEFRAME_ART : [], n = 0, i;
+    for (i = 0; i < all.length; i++) if ((all[i].kind || 'photo') === kind) n++;
+    return n;
+  }
   function albumValue() {
     if (!window.Album || !Album.has()) return 'Not set';
     var st = Album.status();
@@ -253,6 +258,10 @@
     out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: everyLabel(every), sub: artList().length + ' pictures'});
     out.push({type: 'set', id: 'frameOrder', t: 'Picture order', v: shuffling() ? 'Shuffled' : 'In order', sub: 'How the frame picks the next one'});
     out.push({type: 'set', id: 'artButton', t: 'Frame button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
+    out.push({type: 'set', id: 'useWallpapers', t: 'Wallpapers in frame', v: onOff(pref('useWallpapers', true)),
+      sub: wallpaperPics().length + ' home screen backgrounds'});
+    out.push({type: 'set', id: 'usePaintings', t: 'Paintings in frame', v: onOff(pref('usePaintings', false)),
+      sub: countKind('painting') + ' downloaded paintings'});
     out.push({type: 'set', id: 'album', t: 'iPhone album', v: albumValue(), sub: albumSub()});
     out.push({type: 'set', id: 'frameWx', t: 'Forecast on frame', v: onOff(pref('frameWx', true)), sub: 'Bottom-right corner'});
     out.push({type: 'set', id: 'frameClock', t: 'Clock on frame', v: CLOCK_NAMES[clockMode()], sub: 'Shown on the picture'});
@@ -266,6 +275,10 @@
     if (id === 'services') { openServices(); return; }
     if (id === 'airplay') { openAirplay(); return; }
     if (id === 'album') { openInput('album'); return; }
+    if (id === 'useWallpapers' || id === 'usePaintings') {
+      setPref(id, !pref(id, id === 'useWallpapers'));
+      reshuffle(); if (frame) framePic(step(0));
+    }
     if (id === 'frameClock') { setPref('frameClock', next(CLOCKS, clockMode())); drawClock(); }
     else if (id === 'frameWx') { setPref('frameWx', !pref('frameWx', true)); drawForecast(); }
     if (id === 'saverStyle') setPref('saverStyle', pref('saverStyle', 'art') === 'art' ? 'clock' : 'art');
@@ -531,11 +544,20 @@
     frameTimer = setInterval(function () { if (frame && !document.hidden) framePic(step(1)); }, secs * 1000);
   }
   /** The pictures: what scripts/get_art.py put in app/art/, or else the bundled wallpapers. */
+  /** The frame's pictures: the home screen's own wallpapers, your photos (from the photos folder and the iCloud
+      album), and the downloaded paintings. Each source can be switched off in Settings. */
+  function wallpaperPics() {
+    return (window.CleanFrameWallpapers || []).filter(function (w) { return w && w.src; })
+      .map(function (w) { return {src: w.src, title: w.name || '', artist: ''}; });
+  }
   function artList() {
-    var a = (window.FREEFRAME_ART instanceof Array ? window.FREEFRAME_ART : []).slice();
+    var all = window.FREEFRAME_ART instanceof Array ? window.FREEFRAME_ART : [], a = [], i;
+    if (pref('useWallpapers', true)) a = a.concat(wallpaperPics());
+    for (i = 0; i < all.length; i++) {
+      if (all[i].kind === 'painting' ? pref('usePaintings', false) : true) a.push(all[i]);
+    }
     if (window.Album) a = a.concat(Album.photos());
-    if (a.length) return a;
-    return (window.CleanFrameWallpapers || []).filter(function (w) { return w && w.src; }).map(function (w) { return {src: w.src, title: w.name || '', artist: ''}; });
+    return a.length ? a : wallpaperPics();
   }
   function frameCaption(show) {
     var cap = frameEl && frameEl.querySelector('.ff-cap'), a = frame && artList()[frame.i];

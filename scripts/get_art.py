@@ -60,7 +60,8 @@ def load():
 def save(items):
     ART.mkdir(parents=True, exist_ok=True)
     MANIFEST.write_text(json.dumps(items, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-    entries = [{'src': 'art/' + i['file'], 'title': i.get('title', ''), 'artist': i.get('artist', ''), 'year': i.get('year', '')}
+    entries = [{'src': 'art/' + i['file'], 'title': i.get('title', ''), 'artist': i.get('artist', ''),
+                'year': i.get('year', ''), 'kind': 'photo' if i.get('photo') or i.get('source') == 'your own file' else 'painting'}
                for i in items]
     CATALOG.write_text('/* FreeFrame picture frame: the pictures it shows. scripts/get_art.py rewrites this file.\n'
                        '   Empty: the frame shows the bundled wallpapers. */\n'

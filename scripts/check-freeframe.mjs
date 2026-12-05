@@ -310,8 +310,21 @@ try {
   });
   check('the screensaver and the frame run at different speeds', intervals.saver !== intervals.manual, JSON.stringify(intervals));
 
+  // 13. Picture sources: home-screen wallpapers and your own photos by default, paintings only on request.
+  check('there is a wallpapers row', await goSetting('Wallpapers in frame'));
+  const wallOn = await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent);
+  check('wallpapers are used by default', /on/i.test(wallOn), wallOn);
+  check('there is a paintings row', await goSetting('Paintings in frame'));
+  const paintOff = await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent);
+  check('paintings are left out by default', /off/i.test(paintOff), paintOff);
+  const withWallpapers = await page.evaluate(() => {
+    if (!window.FreeFrame.state().frame) window.FreeFrame.frame();
+    const n = window.FreeFrame.state().frame.count; window.FreeFrame.key('back'); return n;
+  });
+  check('the frame still has pictures without any paintings', withWallpapers > 0, withWallpapers);
+
   check('no page errors', !errors.length, errors.join(' | '));
-  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album, on-TV typing, settings migration, shuffle and screensaver speed ok (' + tmdb + ' TMDB requests).');
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album, on-TV typing, settings migration, shuffle, screensaver speed and picture sources ok (' + tmdb + ' TMDB requests).');
 } catch (e) {
   fail.push('check crashed: ' + e.message);
   console.error(e);
