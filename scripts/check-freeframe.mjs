@@ -269,8 +269,28 @@ try {
   check('a deliberate border choice is kept', await clockAfterReload('border') === 'border');
   check('an unrecognised clock setting falls back rather than hiding it', await clockAfterReload('nonsense') === 'analog');
 
+  // 11. Shuffle: every picture once per pass, a fresh order each pass, no repeat across the join.
+  await page.evaluate(() => { if (!window.FreeFrame.state().frame) window.FreeFrame.frame(); });
+  await page.waitForTimeout(300);
+  const play = await page.evaluate(async () => {
+    const n = window.FreeFrame.state().frame.count, seen = [];
+    for (let i = 0; i < n * 2; i++) { seen.push(window.FreeFrame.state().frame.i); window.ShoreQA.nav('right'); await new Promise(r => setTimeout(r, 40)); }
+    return { n, seen };
+  });
+  const pass1 = play.seen.slice(0, play.n), pass2 = play.seen.slice(play.n);
+  check('every picture shows once before any repeats', new Set(pass1).size === play.n && new Set(pass2).size === play.n, JSON.stringify(play.seen));
+  check('the same picture never follows itself', pass1[pass1.length - 1] !== pass2[0], JSON.stringify([pass1[pass1.length - 1], pass2[0]]));
+  await nav('back');
+  check('the interval row is reachable', await goSetting('Change picture'));
+  const every = await page.evaluate(() => {
+    const c = document.querySelector('#picksTrack .pk-card.is-focus');
+    return c.querySelector('.pk-big').textContent;
+  });
+  check('pictures change every 45 seconds by default', every === '45 sec', every);
+  check('there is an order setting', await goSetting('Picture order'));
+
   check('no page errors', !errors.length, errors.join(' | '));
-  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album, on-TV typing and settings migration ok (' + tmdb + ' TMDB requests).');
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album, on-TV typing, settings migration and shuffle ok (' + tmdb + ' TMDB requests).');
 } catch (e) {
   fail.push('check crashed: ' + e.message);
   console.error(e);

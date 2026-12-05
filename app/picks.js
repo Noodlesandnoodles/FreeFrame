@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.9.1';
+  var VERSION = '2.0';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -203,7 +203,18 @@
     var st = Album.status();
     return st.state === 'error' ? st.message : 'From your iCloud shared album';
   }
-  var MATS = ['white', 'none'], MAT_NAMES = {white: 'White, 2 inch', none: 'Full screen'}, EVERY = [1, 5, 15, 60], SIZES = [43, 50, 55, 65, 75, 85];
+  var MATS = ['white', 'none'], MAT_NAMES = {white: 'White, 2 inch', none: 'Full screen'}, EVERY = [45, 120, 300, 900, 3600], ORDERS = ['shuffle', 'order'], SIZES = [43, 50, 55, 65, 75, 85];
+  /** Seconds between pictures. Older builds stored whole minutes under frameEvery; carry that over once. */
+  function everySec() {
+    var secs = pref('frameEverySec', 0);
+    if (!secs) {
+      var mins = pref('frameEvery', 0);
+      secs = mins ? mins * 60 : 45;
+    }
+    return EVERY.indexOf(secs) >= 0 ? secs : 45;
+  }
+  function everyLabel(secs) { return secs < 60 ? secs + ' sec' : secs < 3600 ? (secs / 60) + ' min' : '1 hour'; }
+  function shuffling() { return pref('frameOrder', 'shuffle') !== 'order'; }
   function mat() { return pref('frameMat', 'white') === 'none' ? 'none' : 'white'; }
   /** Two inches in the stage's pixels, for this TV's diagonal (a 16:9 screen is 0.8716 of its diagonal wide). */
   function borderPx() { return Math.round(2 * 1920 / (pref('tvSize', 85) * 0.8716)); }
@@ -226,11 +237,12 @@
       {type: 'set', id: 'dim', t: 'Night dimming', v: dim === 'auto' ? 'Auto' : onOff(dim === 'on'), sub: dim === 'auto' ? 'After sunset' : 'Darkens the screen'},
       {type: 'set', id: 'saver', t: 'Screensaver', v: sv ? sv + ' min' : T('Off'), sub: 'Clock on black when idle'}
     ];
-    var every = pref('frameEvery', 5);
+    var every = everySec();
     out.push({type: 'set', id: 'saverStyle', t: 'Screensaver shows', v: pref('saverStyle', 'art') === 'art' ? 'Picture frame' : 'Clock', sub: 'When idle'});
     out.push({type: 'set', id: 'frameMat', t: 'Frame mat', v: MAT_NAMES[mat()], sub: 'Border around pictures'});
     out.push({type: 'set', id: 'tvSize', t: 'TV size', v: pref('tvSize', 85) + ' in', sub: 'Keeps the border at 2 inches'});
-    out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: every + ' min', sub: artList().length + ' pictures'});
+    out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: everyLabel(every), sub: artList().length + ' pictures'});
+    out.push({type: 'set', id: 'frameOrder', t: 'Picture order', v: shuffling() ? 'Shuffled' : 'In order', sub: 'How the frame picks the next one'});
     out.push({type: 'set', id: 'artButton', t: 'Frame button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
     out.push({type: 'set', id: 'album', t: 'iPhone album', v: albumValue(), sub: albumSub()});
     out.push({type: 'set', id: 'frameWx', t: 'Forecast on frame', v: onOff(pref('frameWx', true)), sub: 'Bottom-right corner'});
@@ -250,7 +262,8 @@
     if (id === 'saverStyle') setPref('saverStyle', pref('saverStyle', 'art') === 'art' ? 'clock' : 'art');
     else if (id === 'frameMat') setPref('frameMat', next(MATS, mat()));
     else if (id === 'tvSize') setPref('tvSize', next(SIZES, pref('tvSize', 85)));
-    else if (id === 'frameEvery') setPref('frameEvery', next(EVERY, pref('frameEvery', 5)));
+    else if (id === 'frameEvery') { setPref('frameEverySec', next(EVERY, everySec())); restartFrameTimer(); }
+    else if (id === 'frameOrder') { setPref('frameOrder', next(ORDERS, shuffling() ? 'shuffle' : 'order')); reshuffle(); }
     else if (id === 'artButton') setPref('artButton', pref('artButton', 'frame') === 'frame' ? 'samsung' : 'frame');
     else if (id === 'temp') { Prefs.set('temperature', next(TEMP, Prefs.temperature())); }
     else if (id === 'picks') setPref('showPicks', !showPicks());
@@ -475,7 +488,37 @@
 
   // MARK: - Picture frame: paintings and photos behind a mat, changing every few minutes
 
-  var frame = null, frameEl = null, frameTimer = 0, capTimer = 0, clockTimer = 0;
+  var frame = null, frameEl = null, frameTimer = 0, capTimer = 0, clockTimer = 0, seq = [], seqAt = 0;
+  /** The order pictures play in: a shuffled bag, so each one shows once before any repeats, or plain 0..n-1.
+      Reshuffling keeps the picture on screen out of the first slot, so you never see it twice in a row. */
+  function reshuffle(keep) {
+    var n = artList().length, i, j, t;
+    seq = [];
+    for (i = 0; i < n; i++) seq.push(i);
+    if (shuffling()) {
+      for (i = n - 1; i > 0; i--) {
+        j = Math.floor(Math.random() * (i + 1));
+        t = seq[i]; seq[i] = seq[j]; seq[j] = t;
+      }
+      if (n > 1 && keep !== undefined && seq[0] === keep) { t = seq[0]; seq[0] = seq[n - 1]; seq[n - 1] = t; }
+    }
+    seqAt = 0;
+  }
+  /** The next picture's index, `step` places on in the play order. */
+  function step(by) {
+    var n = artList().length;
+    if (!n) return 0;
+    if (seq.length !== n) reshuffle(frame && frame.i);
+    seqAt += by;
+    if (seqAt >= seq.length) { reshuffle(frame && frame.i); }
+    else if (seqAt < 0) { seqAt = seq.length - 1; }
+    return seq[seqAt];
+  }
+  function restartFrameTimer() {
+    clearInterval(frameTimer);
+    if (!frame) return;
+    frameTimer = setInterval(function () { if (frame && !document.hidden) framePic(step(1)); }, everySec() * 1000);
+  }
   /** The pictures: what scripts/get_art.py put in app/art/, or else the bundled wallpapers. */
   function artList() {
     var a = (window.FREEFRAME_ART instanceof Array ? window.FREEFRAME_ART : []).slice();
@@ -505,7 +548,7 @@
       frame.layer = frame.layer ? 0 : 1;
       frameCaption(!frame.saver);
     };
-    back.onerror = function () { if (frame === mine && (tries || 0) < list.length) framePic(frame.i + 1, (tries || 0) + 1); };
+    back.onerror = function () { if (frame === mine && (tries || 0) < list.length) framePic(step(1), (tries || 0) + 1); };
     back.src = list[frame.i].src;
   }
   /** White: a pure white border of two inches on every side, the picture filling the rest. None: the whole screen. */
@@ -634,21 +677,20 @@
   }
   function openFrame(asSaver) {
     if (!frameEl || frame || !artList().length) return false;
-    frame = {i: pref('frameAt', -1), layer: 0, saver: !!asSaver};
+    frame = {i: -1, layer: 0, saver: !!asSaver};
+    reshuffle();
     frameEl.innerHTML = '<div class="ff-mat"><img class="ff-pic" alt=""><img class="ff-pic" alt=""></div>'
       + faceHtml() + '<div class="ff-wx"></div><div class="ff-clock"></div><div class="ff-cap"></div>';
     frameMat();
     drawClock();
     drawForecast();
     clockTimer = setInterval(drawClock, 1000);
-    framePic(frame.i + 1);
-    clearInterval(frameTimer);
-    frameTimer = setInterval(function () { if (frame && !document.hidden) framePic(frame.i + 1); }, pref('frameEvery', 5) * 60000);
+    framePic(step(0));
+    restartFrameTimer();
     return true;
   }
   function closeFrame() {
     if (!frame) return;
-    setPref('frameAt', frame.i);
     frame = null;
     clearInterval(frameTimer);
     clearInterval(clockTimer);
@@ -657,8 +699,8 @@
   }
   function frameKey(k) {
     if (k === 'back') closeFrame();
-    else if (k === 'left') framePic(frame.i - 1);
-    else if (k === 'right') framePic(frame.i + 1);
+    else if (k === 'left') framePic(step(-1));
+    else if (k === 'right') framePic(step(1));
     else if (k === 'up' || k === 'down') { setPref('frameMat', next(MATS, mat())); frameMat(); lastSig = ''; }
     else if (k === 'ok') frameCaption(true);
   }
