@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.7';
+  var VERSION = '1.8';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -225,6 +225,7 @@
     out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: every + ' min', sub: artList().length + ' pictures'});
     out.push({type: 'set', id: 'artButton', t: 'Frame button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
     out.push({type: 'set', id: 'album', t: 'iPhone album', v: albumValue(), sub: albumSub()});
+    out.push({type: 'set', id: 'frameWx', t: 'Forecast on frame', v: onOff(pref('frameWx', true)), sub: 'Bottom-right corner'});
     out.push({type: 'set', id: 'frameClock', t: 'Clock on frame', v: CLOCK_NAMES[pref('frameClock', 'analog')], sub: 'Shown on the picture'});
     out.push({type: 'set', id: 'airplay', t: 'iPhone / AirPlay', v: 'How to', sub: 'Show photos and videos'});
     if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()), sub: 'Home in an app returns here'});
@@ -237,6 +238,7 @@
     if (id === 'airplay') { openAirplay(); return; }
     if (id === 'album') { openInput('album'); return; }
     if (id === 'frameClock') { setPref('frameClock', next(CLOCKS, pref('frameClock', 'analog'))); drawClock(); }
+    else if (id === 'frameWx') { setPref('frameWx', !pref('frameWx', true)); drawForecast(); }
     if (id === 'saverStyle') setPref('saverStyle', pref('saverStyle', 'art') === 'art' ? 'clock' : 'art');
     else if (id === 'frameMat') setPref('frameMat', next(MATS, mat()));
     else if (id === 'tvSize') setPref('tvSize', next(SIZES, pref('tvSize', 85)));
@@ -512,6 +514,77 @@
     if (digital) digital.textContent = clockNow();
     if (under) under.textContent = wx ? wx.temp + '   ' + wx.text : '';
   }
+  // MARK: - Forecast panel, bottom-right of the frame
+
+  var PARTS = [{label: 'Morning', hour: 9}, {label: 'Afternoon', hour: 15}, {label: 'Evening', hour: 20}];
+  var DAY_NAMES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+  /** One of four shapes for a WMO weather code: sun, cloud, rain or snow. */
+  function wxKind(code, isDay) {
+    code = +code;
+    if (code >= 71 && code <= 77) return 'snow';
+    if (code === 85 || code === 86) return 'snow';
+    if (code >= 51 && code <= 67) return 'rain';
+    if (code >= 80 && code <= 82) return 'rain';
+    if (code >= 95) return 'rain';
+    if (code === 0 || code === 1) return isDay === false ? 'moon' : 'sun';
+    return 'cloud';
+  }
+  function wxIcon(kind) {
+    var cloud = '<path d="M17 31h20a7 7 0 0 0 .6-14 11 11 0 0 0-20.9 3A6 6 0 0 0 17 31z"/>';
+    if (kind === 'sun') {
+      var rays = '';
+      for (var i = 0; i < 8; i++) rays += '<line x1="24" y1="4" x2="24" y2="9" transform="rotate(' + (i * 45) + ' 24 24)"/>';
+      return '<g class="wx-sun"><circle cx="24" cy="24" r="8.5"/><g class="wx-ray" stroke-width="2.6" stroke-linecap="round">' + rays + '</g></g>';
+    }
+    if (kind === 'moon') return '<path d="M30 10a14 14 0 1 0 8 13 11 11 0 0 1-8-13z"/>';
+    if (kind === 'cloud') return '<g class="wx-cloud">' + cloud + '</g>';
+    if (kind === 'rain') {
+      return '<g class="wx-cloud">' + cloud + '</g><g class="wx-drop" stroke-width="2.6" stroke-linecap="round">'
+        + '<line x1="20" y1="35" x2="18" y2="41"/><line x1="27" y1="35" x2="25" y2="41"/><line x1="34" y1="35" x2="32" y2="41"/></g>';
+    }
+    return '<g class="wx-cloud">' + cloud + '</g><g class="wx-flake" stroke-width="2.6" stroke-linecap="round">'
+      + '<line x1="19" y1="36" x2="19" y2="42"/><line x1="16.5" y1="37.5" x2="21.5" y2="40.5"/><line x1="21.5" y1="37.5" x2="16.5" y2="40.5"/>'
+      + '<line x1="30" y1="36" x2="30" y2="42"/><line x1="27.5" y1="37.5" x2="32.5" y2="40.5"/><line x1="32.5" y1="37.5" x2="27.5" y2="40.5"/></g>';
+  }
+  function iconHtml(code, isDay) {
+    return '<svg class="wx-ico" viewBox="0 0 48 48" aria-hidden="true">' + wxIcon(wxKind(code, isDay)) + '</svg>';
+  }
+  /** The hour nearest `hour` o'clock today, out of everything the forecast gave us. */
+  function hourAt(hours, hour) {
+    var want = new Date(); want.setHours(hour, 0, 0, 0);
+    var target = want.getTime(), best = null, gap = Infinity;
+    for (var i = 0; i < hours.length; i++) {
+      var d = Math.abs(hours[i].at - target);
+      if (d < gap) { gap = d; best = hours[i]; }
+    }
+    return gap <= 3 * 3600000 ? best : null;
+  }
+  function drawForecast() {
+    var node = frameEl && frameEl.querySelector('.ff-wx');
+    if (!node) return;
+    var w = hasEngine && showWeather() && pref('frameWx', true) ? Data.weather : null;
+    if (!w || w.temp === undefined || w.temp === null) { node.className = 'ff-wx'; node.innerHTML = ''; return; }
+    var hours = w.allHours || w.hours || [], html = '<div class="wx-row">', i, cell;
+    for (i = 0; i < PARTS.length; i++) {
+      cell = hourAt(hours, PARTS[i].hour);
+      html += '<div class="wx-cell"><div class="wx-when">' + PARTS[i].label + '</div>'
+        + (cell ? iconHtml(cell.code, cell.day) + '<div class="wx-temp">' + esc(Data.degrees(cell.temp)) + '</div>'
+                : '<div class="wx-none">\u2014</div>') + '</div>';
+    }
+    html += '</div><div class="wx-row wx-days">';
+    var days = (w.days || []).slice(0, 3);
+    for (i = 0; i < days.length; i++) {
+      html += '<div class="wx-cell"><div class="wx-when">' + DAY_NAMES[new Date(days[i].at).getDay()] + '</div>'
+        + iconHtml(days[i].code, true)
+        + '<div class="wx-temp"><span class="wx-hi">' + esc(Data.degrees(days[i].max)) + '</span>'
+        + '<span class="wx-lo">' + esc(Data.degrees(days[i].min)) + '</span></div></div>';
+    }
+    html += '</div>';
+    node.innerHTML = html;
+    node.className = 'ff-wx is-on';
+  }
+
   function hand(root, name, degrees) {
     var node = root.querySelector('.ff-' + name);
     if (node) node.setAttribute('transform', 'rotate(' + degrees.toFixed(2) + ' 100 100)');
@@ -534,6 +607,8 @@
     if (clock) { clock.style.height = (b || 52) + 'px'; clock.style.lineHeight = (b || 52) + 'px'; clock.style.left = (b + 12) + 'px'; }
     var face = frameEl.querySelector('.ff-face');
     if (face) { face.style.left = (b + 46) + 'px'; face.style.top = (b + 46) + 'px'; }
+    var wx = frameEl.querySelector('.ff-wx');
+    if (wx) { wx.style.right = (b + 46) + 'px'; wx.style.bottom = (b + 40) + 'px'; }
     frameEl.className = 'ff-frame is-on mat-' + mat();
     for (var i = 0; i < pics.length; i++) {
       pics[i].style.left = b + 'px'; pics[i].style.top = b + 'px';
@@ -545,9 +620,10 @@
     if (!frameEl || frame || !artList().length) return false;
     frame = {i: pref('frameAt', -1), layer: 0, saver: !!asSaver};
     frameEl.innerHTML = '<div class="ff-mat"><img class="ff-pic" alt=""><img class="ff-pic" alt=""></div>'
-      + faceHtml() + '<div class="ff-clock"></div><div class="ff-cap"></div>';
+      + faceHtml() + '<div class="ff-wx"></div><div class="ff-clock"></div><div class="ff-cap"></div>';
     frameMat();
     drawClock();
+    drawForecast();
     clockTimer = setInterval(drawClock, 1000);
     framePic(frame.i + 1);
     clearInterval(frameTimer);
@@ -723,7 +799,7 @@
     if (!hasEngine || DEMO) { setTimeout(changed, 0); return; }
     if (Prefs.cards() < 6) Prefs.set('cards', 6);   // the engine's widest choice: more titles for the tabs
     if (TV.canReturnHome) TV.returnHome(Prefs.homeReturns());
-    Data.onChange(function () { wantInfo(pool()); changed(); });
+    Data.onChange(function () { wantInfo(pool()); drawForecast(); changed(); });
     readApps();
     setInterval(refresh, 15 * 60000);
     // Back from an app: the weather and picks may be stale, and apps may have been installed or removed.

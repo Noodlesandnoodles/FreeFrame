@@ -40,8 +40,13 @@ try {
   // Series posters fail on purpose: those cards must fall back to plain glass.
   await page.route('https://image.tmdb.org/**', route => /b10\d\.jpg/.test(route.request().url()) ? route.fulfill({ status: 404, body: '' })
     : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="439"><rect width="780" height="439" fill="#5a4a3c"/></svg>' }));
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const HOURS = [...Array(40)].map((_, i) => i);
   await page.route('**/api.open-meteo.com/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
     utc_offset_seconds: 0, current: { temperature_2m: 11.4, weather_code: 3, is_day: 1 },
+    hourly: { time: HOURS.map(i => new Date(midnight.getTime() + i * 3600000).toISOString().slice(0, 13) + ':00'),
+      temperature_2m: HOURS.map(i => 5 + (i % 12)), weather_code: HOURS.map(i => [0, 2, 61, 71][i % 4]),
+      is_day: HOURS.map(i => (i % 24) >= 7 && (i % 24) <= 18 ? 1 : 0) },
     daily: { time: [0, 1, 2, 3].map(d => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)), temperature_2m_max: [14, 15, 16, 17], temperature_2m_min: [3, 4, 5, 6],
       sunrise: [0, 1, 2, 3].map(() => new Date().toISOString().slice(0, 11) + '07:15'), sunset: [0, 1, 2, 3].map(() => new Date().toISOString().slice(0, 11) + '17:22'), weather_code: [3, 1, 2, 61], uv_index_max: [3, 3, 3, 3] } }) }));
   await page.route('**/air-quality-api.open-meteo.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
@@ -53,6 +58,22 @@ try {
   const state = () => page.evaluate(() => window.FreeFrame.state());
   const zone = () => page.evaluate(() => window.ShoreQA.where().zone);
   const toast = () => page.evaluate(() => { const t = document.getElementById('pkToast'); return /is-on/.test(t.className) ? t.textContent : ''; });
+  /** Focus a Settings row by its label. Counting arrow presses breaks every time a setting is added. */
+  const goSetting = async label => {
+    if (!await goTab('settings')) return false;
+    let s = await state();
+    while (s.level !== 'cards') { await nav('down'); s = await state(); }
+    const focused = () => page.evaluate(() => {
+      const c = document.querySelector('#picksTrack .pk-card.is-focus .pk-k');
+      return c ? c.textContent : null;
+    });
+    for (let i = 0; i < 30; i++) await nav('left');
+    for (let i = 0; i < 30; i++) {
+      if (await focused() === label) return true;
+      await nav('right');
+    }
+    return false;
+  };
   const goTab = async id => { let s = await state(); while (s.level !== 'tabs') { await nav('up'); s = await state(); }
     for (let i = 0; i < 12 && s.tab !== id; i++) { await nav(s.tabs.indexOf(id) > s.tabs.indexOf(s.tab) ? 'right' : 'left'); s = await state(); } return s.tab === id; };
 
@@ -107,7 +128,7 @@ try {
   // 5. Screensaver and dimming.
   await page.evaluate(() => window.FreeFrame.idle()); check('screensaver shows', (await state()).saver);
   const z = await zone(); await nav('up'); check('first key only wakes it', !(await state()).saver && await zone() === z);
-  await goTab('settings'); await nav('down'); for (let i = 0; i < 7; i++) await nav('right');
+  check('the dimming row is reachable by name', await goSetting('Night dimming'));
   const dim = async () => { await nav('ok'); return (await state()).dim; };
   const seen = [await dim(), await dim(), await dim()];
   check('night dimming switches on and off', seen.includes(true) && seen.includes(false), seen.join(','));
@@ -126,7 +147,8 @@ try {
   await page.evaluate(() => window.FreeFrame.idle()); await page.waitForTimeout(300);
   s = await state(); check('idle shows the frame as screensaver', s.saver && !!s.frame && s.frame.saver, JSON.stringify(s.frame));
   await nav('ok'); s = await state(); check('a key wakes it', !s.saver && !s.frame);
-  await nav('down'); await goTab('settings'); await nav('down'); for (let i = 0; i < 24; i++) await nav('left'); for (let i = 0; i < 16; i++) await nav('right');
+  await nav('down');
+  check('the AirPlay row is reachable by name', await goSetting('iPhone / AirPlay'));
   await nav('ok'); s = await state(); check('AirPlay help opens', s.modal === 'help' && /AirPlay/.test(await page.textContent('.ff-help')), s.modal);
   await nav('back');
 
@@ -182,8 +204,29 @@ try {
   check('a rejected album explains itself', bad.state === 'error' && /album link/i.test(bad.message), JSON.stringify(bad));
   await page.evaluate(() => window.Album.set(''));
 
+  // 8. Forecast panel: today's three parts, then the next three days, bottom-right of the frame.
+  await page.evaluate(() => { const s = window.FreeFrame.state(); if (!s.frame) window.FreeFrame.frame(); });
+  await page.waitForTimeout(600);
+  const wx = await page.evaluate(() => {
+    const n = document.querySelector('.ff-wx'), r = n.getBoundingClientRect();
+    const cells = [...n.querySelectorAll('.wx-cell')].map(c => ({
+      when: c.querySelector('.wx-when').textContent,
+      icon: c.querySelector('.wx-ico') ? c.querySelector('.wx-ico').innerHTML.slice(0, 40) : '',
+      temp: (c.querySelector('.wx-temp') || {}).textContent || '' }));
+    return { on: /is-on/.test(n.className), right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.bottom), cells };
+  });
+  check('the forecast sits bottom-right of the frame', wx.on && wx.right < 320 && wx.bottom < 320, JSON.stringify({ r: wx.right, b: wx.bottom }));
+  check('six cells: three today, three days ahead', wx.cells.length === 6, wx.cells.length);
+  check('today is labelled morning, afternoon and evening',
+    wx.cells.slice(0, 3).map(c => c.when).join(',') === 'Morning,Afternoon,Evening', wx.cells.slice(0, 3).map(c => c.when).join(','));
+  check('each of today\u2019s parts has an icon and a temperature',
+    wx.cells.slice(0, 3).every(c => c.icon && /\u00b0/.test(c.temp)), JSON.stringify(wx.cells.slice(0, 3)));
+  check('the next three days are named by weekday', wx.cells.slice(3).every(c => /^(SU|MO|TU|WE|TH|FR|SA)$/.test(c.when)), wx.cells.slice(3).map(c => c.when).join(','));
+  check('each day shows a high and a low', wx.cells.slice(3).every(c => (c.temp.match(/\u00b0/g) || []).length === 2), JSON.stringify(wx.cells.slice(3)));
+  check('icons differ with the conditions', new Set(wx.cells.map(c => c.icon)).size > 1, new Set(wx.cells.map(c => c.icon)).size);
+
   check('no page errors', !errors.length, errors.join(' | '));
-  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame and iCloud album ok (' + tmdb + ' TMDB requests).');
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel and iCloud album ok (' + tmdb + ' TMDB requests).');
 } catch (e) {
   fail.push('check crashed: ' + e.message);
   console.error(e);

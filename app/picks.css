@@ -111,3 +111,21 @@
 .ff-pin{fill:#fff}
 .ff-digital{margin-top:10px;font-size:62px;line-height:70px;font-weight:600;letter-spacing:-1.4px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.7);white-space:nowrap}
 .ff-under{margin-top:2px;font-size:25px;line-height:32px;font-weight:500;color:rgba(255,255,255,.9);text-shadow:0 2px 8px rgba(0,0,0,.6);white-space:nowrap}
+
+/* Forecast panel, bottom-right of the frame: today's morning/afternoon/evening, then the next three days.
+   Figures only, no boxes; a drop shadow keeps it readable over any photo. */
+.ff-wx{position:absolute;display:none;text-align:center;color:#fff;text-shadow:0 2px 7px rgba(0,0,0,.75)}
+.ff-wx.is-on{display:block}
+.wx-row{display:table;table-layout:fixed;width:396px}
+.wx-cell{display:table-cell;width:132px;vertical-align:top;padding-bottom:4px}
+.wx-days{margin-top:16px;padding-top:14px;border-top:2px solid rgba(255,255,255,.3)}
+.wx-when{font-size:21px;line-height:26px;font-weight:600;letter-spacing:.6px;opacity:.85;white-space:nowrap}
+.wx-ico{display:block;width:52px;height:52px;margin:3px auto 1px;fill:#fff;stroke:#fff;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6))}
+.wx-ico .wx-ray,.wx-ico .wx-drop,.wx-ico .wx-flake{stroke:#fff;fill:none}
+.wx-ico .wx-sun circle,.wx-ico .wx-cloud path{stroke:none}
+.wx-ico .wx-drop{stroke:#9fd4ff}
+.wx-temp{font-size:34px;line-height:40px;font-weight:600;letter-spacing:-.5px;white-space:nowrap}
+.wx-none{font-size:34px;line-height:40px;opacity:.5}
+.wx-days .wx-temp{font-size:28px;line-height:34px}
+.wx-hi{margin-right:10px}
+.wx-lo{opacity:.62;font-weight:500}

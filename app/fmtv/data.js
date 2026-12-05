@@ -219,10 +219,14 @@ var Data = (function () {
       }
     }
     var hr = o.hourly;
-    for (var i = 0; hr && i < hr.time.length && w.hours.length < 6; i++) {
+    // FreeFrame keeps every hour in allHours, today's earlier ones included, for the frame's forecast panel.
+    // w.hours is untouched: the next six, as the rest of the engine expects.
+    w.allHours = [];
+    for (var i = 0; hr && i < hr.time.length; i++) {
       var at = localTime(hr.time[i], off);
-      if (at <= now) continue;
-      w.hours.push({at: at, temp: hr.temperature_2m[i], code: hr.weather_code[i], day: !hr.is_day || hr.is_day[i] !== 0});
+      var hour = {at: at, temp: hr.temperature_2m[i], code: hr.weather_code[i], day: !hr.is_day || hr.is_day[i] !== 0};
+      w.allHours.push(hour);
+      if (at > now && w.hours.length < 6) w.hours.push(hour);
     }
     // The next 5 days, from tomorrow (none in a forecast cached before the days). Only days that haven't started at
     // the city: today, and past days in a forecast cached offline, are left out.
