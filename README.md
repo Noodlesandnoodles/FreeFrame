@@ -70,6 +70,9 @@ itself, refreshing every 25 minutes. Add a photo on the phone and it reaches the
 To make one: iPhone **Photos > Albums > + > New Shared Album**, add photos, then open the album >
 **people icon > Public Website > copy the link** (it looks like `https://www.icloud.com/sharedalbum/#B0...`).
 
+To avoid typing it on the TV, put it in `config.properties` as `icloud_album=` and push. Whatever is typed on the
+TV afterwards wins, and clearing it there keeps it cleared. Only the part after the `#` is needed either way.
+
 Apple publishes no API for this; `app/album.js` uses the calls the iCloud web viewer makes, so **it may break
 without warning**. Every failure is reported in that Settings row rather than hidden, and the frame keeps
 working from local photos and paintings regardless. Clearing the link stops it.

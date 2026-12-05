@@ -18,7 +18,7 @@ OUT = ROOT / 'app' / 'fmtv' / 'config.js'
 
 GENERIC = {'tmdbKey': '', 'tmdbRegion': '', 'latitude': '', 'longitude': '', 'city': '', 'language': 'auto',
            'temperature': 'auto', 'theme': 'auto', 'hideAnimation': False,
-           'hideApps': [], 'hideServices': [], 'watchmodeKey': '', 'shelfApps': [], 'drawerFirst': False,
+           'hideApps': [], 'hideServices': [], 'watchmodeKey': '', 'icloudAlbum': '', 'shelfApps': [], 'drawerFirst': False,
            'homeButton': False, 'openPicksIn': 'apps', 'clockFormat': '12', 'showWeather': True, 'showPicks': True}
 
 
@@ -63,6 +63,7 @@ def read(path):
         'showWeather': flag('show_weather', 'true'),
         'showPicks': flag('show_picks', 'true'),
         'homeButton': flag('home_button', 'false'),
+        'icloudAlbum': values.get('icloud_album', '').strip(),
     })
     return config
 

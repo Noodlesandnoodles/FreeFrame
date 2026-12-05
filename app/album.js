@@ -19,7 +19,6 @@
   var LS = 'freeframe.album.v1';
 
   var token = '', host = '', photos = [], state = 'off', message = '', at = 0, busy = false, listeners = [];
-  try { token = String(JSON.parse(localStorage.getItem(LS) || '{}').token || ''); } catch (e) { token = ''; }
 
   function changed() { for (var i = 0; i < listeners.length; i++) listeners[i](); }
   function save() { try { localStorage.setItem(LS, JSON.stringify({ token: token })); } catch (e) {} }
@@ -35,6 +34,16 @@
     s = bits[bits.length - 1];
     return /^[A-Za-z0-9_-]{8,64}$/.test(s) ? s : '';
   }
+
+  /** The album to use: what was typed on the TV if anything was, else the link built in from config.properties. */
+  function initial() {
+    var stored = null;
+    try { stored = JSON.parse(localStorage.getItem(LS)); } catch (e) { stored = null; }
+    if (stored && typeof stored.token === 'string') return stored.token;   // typed on the TV, even when cleared
+    return parse((window.CONFIG || {}).icloudAlbum || '');
+  }
+  token = initial();
+  if (token) state = 'loading';
 
   function post(url, body, done) {
     var x = new XMLHttpRequest(), over = false;

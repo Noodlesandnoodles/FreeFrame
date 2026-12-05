@@ -62,7 +62,8 @@ try {
   const goSetting = async label => {
     if (!await goTab('settings')) return false;
     let s = await state();
-    while (s.level !== 'cards') { await nav('down'); s = await state(); }
+    for (let i = 0; i < 6 && s.level !== 'cards'; i++) { await nav('down'); s = await state(); }
+    if (s.level !== 'cards') return false;
     const focused = () => page.evaluate(() => {
       const c = document.querySelector('#picksTrack .pk-card.is-focus .pk-k');
       return c ? c.textContent : null;
@@ -225,8 +226,32 @@ try {
   check('each day shows a high and a low', wx.cells.slice(3).every(c => (c.temp.match(/\u00b0/g) || []).length === 2), JSON.stringify(wx.cells.slice(3)));
   check('icons differ with the conditions', new Set(wx.cells.map(c => c.icon)).size > 1, new Set(wx.cells.map(c => c.icon)).size);
 
+  // 9. Typing on the TV: the on-screen keyboard shrinks the viewport, so the box must grow and move up.
+  // The picture frame takes every key while it is open, so close it before driving the menus.
+  if ((await state()).frame) { await nav('back'); await page.waitForTimeout(250); }
+  check('the album row opens a typing box', await goSetting('iPhone album'));
+  await nav('ok'); await page.waitForTimeout(250);
+  const typing = async () => page.evaluate(() => {
+    const n = document.getElementById('ffInput');
+    if (!n) return { missing: true };
+    const r = n.getBoundingClientRect();
+    return { font: parseFloat(getComputedStyle(n).fontSize), onScreen: Math.round(r.height), top: Math.round(r.top),
+      ime: /ime/.test(document.querySelector('.ff-modal').className) };
+  });
+  const normal = await typing();
+  check('the typing box is legible at full size', !normal.missing && normal.font >= 30, JSON.stringify(normal));
+  await page.setViewportSize({ width: 1920, height: 420 });
+  await page.waitForTimeout(400);
+  const squashed = await typing();
+  check('the box grows when the keyboard shrinks the screen', squashed.ime && squashed.font > normal.font, JSON.stringify(squashed));
+  check('and moves to the top, clear of the keyboard', squashed.top < normal.top, JSON.stringify({ was: normal.top, now: squashed.top }));
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.waitForTimeout(400);
+  check('it goes back to normal when the keyboard closes', !(await typing()).ime);
+  await nav('back');
+
   check('no page errors', !errors.length, errors.join(' | '));
-  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel and iCloud album ok (' + tmdb + ' TMDB requests).');
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album and on-TV typing ok (' + tmdb + ' TMDB requests).');
 } catch (e) {
   fail.push('check crashed: ' + e.message);
   console.error(e);

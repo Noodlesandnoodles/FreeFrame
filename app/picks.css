@@ -66,7 +66,7 @@
 .ff-row:first-of-type{margin-top:24px}
 .ff-row.is-focus{background:#fff;color:#111}
 .ff-val{float:right;opacity:.8}
-.ff-input{display:block;width:888px;height:72px;margin-top:28px;padding:0 22px;box-sizing:border-box;border:3px solid rgba(255,255,255,.5);border-radius:18px;background:rgba(255,255,255,.08);color:#fff;font:500 30px/66px inherit;font-family:inherit;outline:none}
+.ff-input{display:block;width:888px;height:86px;margin-top:28px;padding:0 22px;box-sizing:border-box;border:3px solid rgba(255,255,255,.5);border-radius:18px;background:rgba(255,255,255,.08);color:#fff;font-family:inherit;font-weight:500;font-size:40px;line-height:80px;letter-spacing:.5px;outline:none}
 .ff-input:focus{border-color:#fff}
 .ff-saver{position:absolute;left:0;top:0;width:1920px;height:1080px;display:none;background:#000;z-index:60}
 .ff-saver.is-on{display:block}
@@ -129,3 +129,11 @@
 .wx-days .wx-temp{font-size:28px;line-height:34px}
 .wx-hi{margin-right:10px}
 .wx-lo{opacity:.62;font-weight:500}
+
+/* Typing with the TV's on-screen keyboard: it shrinks the viewport, so the stage gets scaled down.
+   This mode pins the box to the top and makes everything big enough to survive that. */
+.ff-modal.ime{background:rgba(0,0,0,.72)}
+.ff-modal.ime .ff-sheet{left:60px;top:40px;width:1800px;height:auto;padding:34px 48px 44px;border-radius:28px}
+.ff-modal.ime .ff-title{font-size:56px;line-height:64px}
+.ff-modal.ime .ff-input{width:1704px;height:148px;margin-top:26px;font-size:96px;line-height:140px;border-width:5px;border-radius:22px;letter-spacing:1px}
+.ff-modal.ime .ff-over{margin-top:22px;font-size:40px;line-height:50px;max-height:110px}

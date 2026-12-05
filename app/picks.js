@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.8';
+  var VERSION = '1.9';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -418,6 +418,13 @@
       else if (k === 'ok') { var i = document.getElementById('ffInput'); if (i) { try { i.focus(); } catch (e) {} } }
     }
   }
+  /** The TV's on-screen keyboard shrinks the viewport; main.js then scales the stage down to fit. Below about
+      85% the typing box moves to the top of the screen and grows, so what you type stays readable. */
+  function imeFit() {
+    if (!modalEl || !modal || modal.type !== 'input') return;
+    var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    modalEl.className = 'ff-modal is-on' + (scale < 0.85 ? ' ime' : '');
+  }
   function drawModal(keepInput) {
     if (!modalEl) return;
     var m = modal;
@@ -455,6 +462,7 @@
     }
     modalEl.innerHTML = html;
     modalEl.className = 'ff-modal is-on';
+    imeFit();
   }
 
   // MARK: - Picture frame: paintings and photos behind a mat, changing every few minutes
@@ -782,6 +790,7 @@
     applyDim(); armSaver();
     setInterval(function () { applyDim(); }, 60000);
     // Before main.js sees a key: wake the screensaver, and leave typing to the text box.
+    window.addEventListener('resize', imeFit);
     window.addEventListener('keydown', function (ev) {
       var typing = modal && modal.type === 'input' && document.activeElement && document.activeElement.id === 'ffInput';
       if (sleeping()) { wake(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
