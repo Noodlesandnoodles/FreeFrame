@@ -202,7 +202,7 @@ aren't committed. The keys go only into the TV package you build. Keys inside a 
 get the package, so use free keys only. The TV calls api.tmdb.org, image.tmdb.org and api.open-meteo.com. `config.xml` allows only
 tmdb.org, themoviedb.org, open-meteo.com and watchmode.com.
 
-## Licence
+## License
 
 MIT. FreeFrame's own code (the shelf, picture frame, iCloud album, build and install scripts) is
 © 2026 surajgarugu. It derives from two MIT projects whose notices are kept in full: `LICENSE-cleanframe`
