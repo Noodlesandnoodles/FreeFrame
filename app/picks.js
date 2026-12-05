@@ -201,7 +201,9 @@
   function albumSub() {
     if (!window.Album || !Album.has()) return 'Add photos from your phone';
     var st = Album.status();
-    return st.state === 'error' ? st.message : 'From your iCloud shared album';
+    if (st.state === 'error') return st.message;
+    if (st.state === 'loading') return 'Asking iCloud for album ' + Album.token();
+    return 'From iCloud album ' + Album.token();
   }
   var MATS = ['white', 'none'], MAT_NAMES = {white: 'White, 2 inch', none: 'Full screen'}, EVERY = [45, 120, 300, 900, 3600], ORDERS = ['shuffle', 'order'], SIZES = [43, 50, 55, 65, 75, 85];
   /** Seconds between pictures. Older builds stored whole minutes under frameEvery; carry that over once. */

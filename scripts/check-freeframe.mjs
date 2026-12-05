@@ -202,7 +202,8 @@ try {
   check('the second hand moves', ticked);
   await nav('back');
   const bad = await page.evaluate(async () => { window.Album.set('https://www.icloud.com/sharedalbum/#B0WRONGTOKENX'); await new Promise(r => setTimeout(r, 2500)); return window.Album.status(); });
-  check('a rejected album explains itself', bad.state === 'error' && /album link/i.test(bad.message), JSON.stringify(bad));
+  check('a rejected album explains itself, naming the step and status',
+    bad.state === 'error' && /step 1/.test(bad.message) && /\b(400|403|404)\b/.test(bad.message), JSON.stringify(bad));
   await page.evaluate(() => window.Album.set(''));
 
   // 8. Forecast panel: today's three parts, then the next three days, bottom-right of the frame.

@@ -66,7 +66,7 @@
   /** Finds the partition that serves this album, then hands back its photo list. */
   function stream(tries, done) {
     var h = host || HOSTS[tries] || '';
-    if (!h) { done('Couldn’t find the album on any iCloud server.', null); return; }
+    if (!h) { done('No answer from any of the ' + HOSTS.length + ' iCloud servers (step 1): no internet, or blocked.', null); return; }
     post(base(h) + 'webstream', { streamCtag: null }, function (status, json, raw) {
       if (status === 330 && json && json['X-Apple-MMe-Host']) {
         host = String(json['X-Apple-MMe-Host']).split('-')[0];
@@ -75,12 +75,12 @@
       }
       if (status === 200 && json && json.photos) { host = h; done(null, json); return; }
       if (status === 400 || status === 403 || status === 404) {
-        done('iCloud didn’t accept that album link. Check the album is shared with a public website link.', null);
+        done('iCloud refused the album (step 1, ' + status + ' from ' + h + '). Link may be wrong, or Public Website off.', null);
         return;
       }
       if (status === 0 && !host && tries + 1 < HOSTS.length) { stream(tries + 1, done); return; }
-      done(status === 0 ? 'Couldn’t reach iCloud. Check the TV’s internet connection.'
-        : 'iCloud answered with an error (' + status + ').', null);
+      done(status === 0 ? 'No answer from ' + h + ' (step 1): reached nothing at all, so no internet or blocked.'
+        : 'iCloud answered ' + status + ' at step 1 (' + h + ').', null);
     });
   }
 
@@ -119,11 +119,11 @@
       meta[guid] = { title: String(list[i].caption || '').slice(0, 120), artist: '', year: year(list[i]) };
       for (j = 0; j < parts.length; j++) owner[parts[j].checksum] = { guid: guid, width: parts[j].width };
     }
-    if (!wanted.length) { done('That album has no photos in it yet.', []); return; }
+    if (!wanted.length) { done('iCloud answered, but listed no usable photos (' + list.length + ' entries seen).', []); return; }
     post(base(host) + 'webasseturls', { photoGuids: wanted }, function (status, json) {
       if (status !== 200 || !json || !json.items) {
-        done(status === 0 ? 'Couldn\u2019t reach iCloud for the photos themselves.'
-          : 'iCloud wouldn\u2019t hand over the photos (' + status + ').', []);
+        done(status === 0 ? 'Album found (' + wanted.length + ' photos) but step 2 got no answer from iCloud.'
+          : 'Album found (' + wanted.length + ' photos) but iCloud answered ' + status + ' at step 2.', []);
         return;
       }
       // Keep whatever sizes iCloud actually returned, then take the best one per photo: asking for a size it
@@ -139,7 +139,7 @@
         var pickFor = got[wanted[k]] && nearest(got[wanted[k]]);
         if (pickFor) out.push({ src: pickFor.src, title: meta[wanted[k]].title, artist: '', year: meta[wanted[k]].year, album: true });
       }
-      done(out.length ? null : 'iCloud returned no usable photos.', out);
+      done(out.length ? null : 'Step 2 answered but gave no image addresses (' + keys.length + ' items for ' + wanted.length + ' photos).', out);
     });
   }
 
@@ -171,6 +171,7 @@
       return true;
     },
     has: function () { return !!token; },
+    token: function () { return token; },
     photos: function () { return photos; },
     status: function () { return { state: state, message: message, count: photos.length }; },
     refresh: refresh,
