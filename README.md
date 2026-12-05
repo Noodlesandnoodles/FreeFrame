@@ -60,6 +60,7 @@ the picture filling everything inside it in landscape. It is also the screensave
 - **Clock:** three bare analog hands in the top-left of the picture — no dial behind them — with the time in bold and the weather stacked beneath. Settings tab > Clock on frame switches between that, a small line in the white border, and off.
 - **Order:** shuffled by default — every picture shows once before any repeats, in a fresh order each pass, and the same one never follows itself. Settings tab > Picture order switches to in-order.
 - **How often:** every 45 seconds by default (Settings tab > Change picture: 45 sec, 2, 5, 15 min or 1 hour).
+- **Screensaver speed:** the screensaver follows that same speed unless you give it its own (Settings tab > Screensaver speed: 10, 20, 30, 45 sec, 2 or 5 min).
 - **In the frame:** ← → previous and next picture. ↑ ↓ switches between the white border and full screen. OK shows the title. Back closes it.
 - **Tall pictures** are cut to the landscape window from nearer the top, where a face usually is.
 - **Pictures:** with nothing added it shows the bundled landscape photos. Add paintings and your own photos on the laptop, then build and install again:

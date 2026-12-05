@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.0';
+  var VERSION = '2.1';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -205,7 +205,7 @@
     if (st.state === 'loading') return 'Asking iCloud for album ' + Album.token();
     return 'From iCloud album ' + Album.token();
   }
-  var MATS = ['white', 'none'], MAT_NAMES = {white: 'White, 2 inch', none: 'Full screen'}, EVERY = [45, 120, 300, 900, 3600], ORDERS = ['shuffle', 'order'], SIZES = [43, 50, 55, 65, 75, 85];
+  var MATS = ['white', 'none'], MAT_NAMES = {white: 'White, 2 inch', none: 'Full screen'}, EVERY = [45, 120, 300, 900, 3600], SAVER_EVERY = [0, 10, 20, 30, 45, 120, 300], ORDERS = ['shuffle', 'order'], SIZES = [43, 50, 55, 65, 75, 85];
   /** Seconds between pictures. Older builds stored whole minutes under frameEvery; carry that over once. */
   function everySec() {
     var secs = pref('frameEverySec', 0);
@@ -216,6 +216,12 @@
     return EVERY.indexOf(secs) >= 0 ? secs : 45;
   }
   function everyLabel(secs) { return secs < 60 ? secs + ' sec' : secs < 3600 ? (secs / 60) + ' min' : '1 hour'; }
+  /** Seconds between pictures while the screensaver runs. 0 means follow the frame's own speed. */
+  function saverEverySec() {
+    var secs = pref('saverEverySec', 0);
+    return SAVER_EVERY.indexOf(secs) >= 0 ? secs : 0;
+  }
+  function saverEveryLabel() { return saverEverySec() ? everyLabel(saverEverySec()) : 'Same as frame'; }
   function shuffling() { return pref('frameOrder', 'shuffle') !== 'order'; }
   function mat() { return pref('frameMat', 'white') === 'none' ? 'none' : 'white'; }
   /** Two inches in the stage's pixels, for this TV's diagonal (a 16:9 screen is 0.8716 of its diagonal wide). */
@@ -237,7 +243,8 @@
       {type: 'set', id: 'weather', t: T('Weather'), v: onOff(showWeather()), sub: 'Next to the clock'},
       {type: 'set', id: 'anim', t: 'Animation', v: Prefs.hideAnimation() ? 'Hidden' : 'Shown', sub: 'Cartoons and anime in picks'},
       {type: 'set', id: 'dim', t: 'Night dimming', v: dim === 'auto' ? 'Auto' : onOff(dim === 'on'), sub: dim === 'auto' ? 'After sunset' : 'Darkens the screen'},
-      {type: 'set', id: 'saver', t: 'Screensaver', v: sv ? sv + ' min' : T('Off'), sub: 'Clock on black when idle'}
+      {type: 'set', id: 'saver', t: 'Screensaver', v: sv ? sv + ' min' : T('Off'), sub: 'Idle time before it starts'},
+      {type: 'set', id: 'saverEvery', t: 'Screensaver speed', v: saverEveryLabel(), sub: 'How fast its photos flip'}
     ];
     var every = everySec();
     out.push({type: 'set', id: 'saverStyle', t: 'Screensaver shows', v: pref('saverStyle', 'art') === 'art' ? 'Picture frame' : 'Clock', sub: 'When idle'});
@@ -273,6 +280,7 @@
     else if (id === 'anim') { Prefs.set('hideAnimation', !Prefs.hideAnimation()); Data.keyChanged(); }
     else if (id === 'dim') { setPref('dim', next(DIM, pref('dim', 'auto'))); applyDim(); }
     else if (id === 'saver') { setPref('saver', next(SAVER, pref('saver', 10))); armSaver(); }
+    else if (id === 'saverEvery') { setPref('saverEverySec', next(SAVER_EVERY, saverEverySec())); restartFrameTimer(); }
     else if (id === 'home' && TV.canReturnHome) { Prefs.set('homeReturns', !Prefs.homeReturns()); TV.returnHome(Prefs.homeReturns()); }
     lastSig = '';
     changed();
@@ -519,7 +527,8 @@
   function restartFrameTimer() {
     clearInterval(frameTimer);
     if (!frame) return;
-    frameTimer = setInterval(function () { if (frame && !document.hidden) framePic(step(1)); }, everySec() * 1000);
+    var secs = frame.saver && saverEverySec() ? saverEverySec() : everySec();
+    frameTimer = setInterval(function () { if (frame && !document.hidden) framePic(step(1)); }, secs * 1000);
   }
   /** The pictures: what scripts/get_art.py put in app/art/, or else the bundled wallpapers. */
   function artList() {

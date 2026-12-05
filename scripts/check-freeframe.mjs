@@ -290,8 +290,28 @@ try {
   check('pictures change every 45 seconds by default', every === '45 sec', every);
   check('there is an order setting', await goSetting('Picture order'));
 
+  // 12. The screensaver can flip at its own speed, independent of the hand-opened frame.
+  check('there is a screensaver speed row', await goSetting('Screensaver speed'));
+  const defaultLabel = await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent);
+  check('it follows the frame until changed', defaultLabel === 'Same as frame', defaultLabel);
+  await nav('ok');
+  const changed2 = await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent);
+  check('pressing OK gives it a speed of its own', /sec|min/.test(changed2), changed2);
+  const intervals = await page.evaluate(() => {
+    const seen = {}, real = window.setInterval;
+    window.setInterval = function (fn, ms) { seen.ms = ms; return real(fn, ms); };
+    if (window.FreeFrame.state().frame) window.FreeFrame.key('back');
+    window.FreeFrame.idle(); const saver = seen.ms;
+    window.FreeFrame.key('ok');
+    window.FreeFrame.frame(); const manual = seen.ms;
+    window.setInterval = real;
+    window.FreeFrame.key('back');
+    return { saver, manual };
+  });
+  check('the screensaver and the frame run at different speeds', intervals.saver !== intervals.manual, JSON.stringify(intervals));
+
   check('no page errors', !errors.length, errors.join(' | '));
-  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album, on-TV typing, settings migration and shuffle ok (' + tmdb + ' TMDB requests).');
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album, on-TV typing, settings migration, shuffle and screensaver speed ok (' + tmdb + ' TMDB requests).');
 } catch (e) {
   fail.push('check crashed: ' + e.message);
   console.error(e);
