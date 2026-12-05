@@ -250,8 +250,27 @@ try {
   check('it goes back to normal when the keyboard closes', !(await typing()).ime);
   await nav('back');
 
+  // 10. Settings stored by an older version must still resolve to a working mode. The module reads its settings
+  // once at load, so each value needs a reload to be exercised the way a real TV would.
+  const clockAfterReload = async stored => {
+    await page.evaluate(v => {
+      const all = JSON.parse(localStorage.getItem('freeframe.v1') || '{}');
+      all.frameClock = v;
+      localStorage.setItem('freeframe.v1', JSON.stringify(all));
+    }, stored);
+    await page.reload();
+    await page.waitForFunction(() => window.ShoreQA && window.ShoreQA.ready());
+    await page.evaluate(() => window.FreeFrame.frame());
+    await page.waitForTimeout(400);
+    return page.evaluate(() => /is-on/.test(document.querySelector('.ff-face').className) ? 'analog'
+      : /is-on/.test(document.querySelector('.ff-clock').className) ? 'border' : 'none');
+  };
+  check('a clock setting stored by 1.6 still shows a clock', await clockAfterReload('time') === 'analog');
+  check('a deliberate border choice is kept', await clockAfterReload('border') === 'border');
+  check('an unrecognised clock setting falls back rather than hiding it', await clockAfterReload('nonsense') === 'analog');
+
   check('no page errors', !errors.length, errors.join(' | '));
-  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album and on-TV typing ok (' + tmdb + ' TMDB requests).');
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album, on-TV typing and settings migration ok (' + tmdb + ' TMDB requests).');
 } catch (e) {
   fail.push('check crashed: ' + e.message);
   console.error(e);

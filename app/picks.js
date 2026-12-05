@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.9';
+  var VERSION = '1.9.1';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -185,6 +185,14 @@
   // MARK: - Settings (on the TV)
 
   var CLOCKS = ['off', 'border', 'analog'], CLOCK_NAMES = {off: 'Off', border: 'Small, in the border', analog: 'Big analog clock'};
+  /** The clock mode, mapping what older versions stored ('time'/'both') onto the current names. Without this a TV
+      updated from 1.6 keeps a value that matches no mode, and no clock is drawn at all. */
+  function clockMode() {
+    var v = pref('frameClock', 'analog');
+    // 'time' and 'both' were 1.6's names and only ever the old default, not a choice anyone made: treat them,
+    // and anything unrecognised, as no choice at all and use the current default.
+    return CLOCKS.indexOf(v) >= 0 ? v : 'analog';
+  }
   function albumValue() {
     if (!window.Album || !Album.has()) return 'Not set';
     var st = Album.status();
@@ -226,7 +234,7 @@
     out.push({type: 'set', id: 'artButton', t: 'Frame button', v: pref('artButton', 'frame') === 'frame' ? 'FreeFrame' : 'Samsung', sub: 'Which frame it opens'});
     out.push({type: 'set', id: 'album', t: 'iPhone album', v: albumValue(), sub: albumSub()});
     out.push({type: 'set', id: 'frameWx', t: 'Forecast on frame', v: onOff(pref('frameWx', true)), sub: 'Bottom-right corner'});
-    out.push({type: 'set', id: 'frameClock', t: 'Clock on frame', v: CLOCK_NAMES[pref('frameClock', 'analog')], sub: 'Shown on the picture'});
+    out.push({type: 'set', id: 'frameClock', t: 'Clock on frame', v: CLOCK_NAMES[clockMode()], sub: 'Shown on the picture'});
     out.push({type: 'set', id: 'airplay', t: 'iPhone / AirPlay', v: 'How to', sub: 'Show photos and videos'});
     if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()), sub: 'Home in an app returns here'});
     out.push({type: 'set', id: 'about', t: 'About', v: 'FreeFrame ' + VERSION, sub: 'CleanFrame + Free My TV'});
@@ -237,7 +245,7 @@
     if (id === 'services') { openServices(); return; }
     if (id === 'airplay') { openAirplay(); return; }
     if (id === 'album') { openInput('album'); return; }
-    if (id === 'frameClock') { setPref('frameClock', next(CLOCKS, pref('frameClock', 'analog'))); drawClock(); }
+    if (id === 'frameClock') { setPref('frameClock', next(CLOCKS, clockMode())); drawClock(); }
     else if (id === 'frameWx') { setPref('frameWx', !pref('frameWx', true)); drawForecast(); }
     if (id === 'saverStyle') setPref('saverStyle', pref('saverStyle', 'art') === 'art' ? 'clock' : 'art');
     else if (id === 'frameMat') setPref('frameMat', next(MATS, mat()));
@@ -505,7 +513,7 @@
       'analog' a big face in the top-left corner with the time and weather beneath it, 'border' the old small line. */
   function drawClock() {
     if (!frameEl) return;
-    var how = pref('frameClock', 'analog'), small = frameEl.querySelector('.ff-clock'), big = frameEl.querySelector('.ff-face');
+    var how = clockMode(), small = frameEl.querySelector('.ff-clock'), big = frameEl.querySelector('.ff-face');
     if (small) {
       small.className = 'ff-clock' + (how === 'border' ? ' is-on' : '');
       var w = how === 'border' && weather();

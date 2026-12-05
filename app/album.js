@@ -39,8 +39,8 @@
   function initial() {
     var stored = null;
     try { stored = JSON.parse(localStorage.getItem(LS)); } catch (e) { stored = null; }
-    if (stored && typeof stored.token === 'string') return stored.token;   // typed on the TV, even when cleared
-    return parse((window.CONFIG || {}).icloudAlbum || '');
+    if (stored && stored.token) return stored.token;        // a link typed on the TV wins
+    return parse((window.CONFIG || {}).icloudAlbum || '');  // else the one built in from config.properties
   }
   token = initial();
   if (token) state = 'loading';
