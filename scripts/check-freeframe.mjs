@@ -323,8 +323,97 @@ try {
   });
   check('the frame still has pictures without any paintings', withWallpapers > 0, withWallpapers);
 
+  // 14. Photo fit: a portrait photo is shown whole rather than cut down to the landscape window.
+  const svg = (w, h) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><rect width="100%" height="100%" fill="#888"/></svg>');
+  const shapes = [svg(600, 800), svg(1920, 1080), svg(1200, 900)];
+  // Only the test shapes: the wallpapers would otherwise outnumber them in the frame.
+  check('the wallpapers row toggles off', await goSetting('Wallpapers in frame'));
+  await nav('ok');
+  const onlyMine = await page.evaluate(sh => {
+    window.FREEFRAME_ART = sh.map((src, i) => ({ src: src, title: 'shape' + i, artist: '', year: '', kind: 'photo' }));
+    if (window.FreeFrame.state().frame) window.FreeFrame.key('back');
+    window.FreeFrame.frame();
+    const n = window.FreeFrame.state().frame.count; window.FreeFrame.key('back'); return n;
+  }, shapes);
+  check('only the three test shapes are loaded', onlyMine === 3, onlyMine);
+
+  // Earlier sections cycle the mat; the dark ink only applies over a white one, so put it back.
+  check('the mat row is reachable', await goSetting('Frame mat'));
+  let matWhite = false;
+  for (let i = 0; i < 3 && !matWhite; i++) {
+    matWhite = /white/i.test(await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent));
+    if (!matWhite) await nav('ok');
+  }
+  check('the mat can be set back to white', matWhite);
+
+  // Shuffled order would land each read on a different shape, so walk them in order.
+  check('the order row is reachable', await goSetting('Picture order'));
+  let ordered = false;
+  for (let i = 0; i < 3 && !ordered; i++) {
+    ordered = /in order/i.test(await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent));
+    if (!ordered) await nav('ok');
+  }
+  check('the frame can be put in order', ordered);
+  const look = await page.evaluate(async n => {
+    const wait = () => new Promise(r => setTimeout(r, 130));
+    if (window.FreeFrame.state().frame) window.FreeFrame.key('back');
+    const read = () => {
+      const on = document.querySelector('.ff-pic.is-on'), f = document.querySelector('.ff-frame');
+      return { w: on && on.naturalWidth, h: on && on.naturalHeight, mat: window.FreeFrame.state().frame.mat,
+        fit: on && getComputedStyle(on).objectFit, white: /on-white/.test(f.className) };
+    };
+    const out = [];
+    window.FreeFrame.frame();
+    for (let i = 0; i < n; i++) { await wait(); await wait(); out.push(read()); window.FreeFrame.key('right'); }
+    const fit = window.FreeFrame.state().frame.fit;
+    window.FreeFrame.key('back');
+    return { out, fit };
+  }, shapes.length);
+  const byShape = {};
+  for (const r of look.out) byShape[r.w + 'x' + r.h] = r;
+  check('smart fit is the default', look.fit === 'smart', look.fit);
+  check('a portrait photo is shown whole, not cut', byShape['600x800'] && byShape['600x800'].fit === 'contain', JSON.stringify(look.out));
+  check('a 16:9 photo still fills the frame', byShape['1920x1080'] && byShape['1920x1080'].fit === 'cover', JSON.stringify(look.out));
+  check('a 4:3 photo is shown whole too', byShape['1200x900'] && byShape['1200x900'].fit === 'contain', JSON.stringify(look.out));
+  check('the clock turns dark where the mat shows', byShape['600x800'] && byShape['600x800'].white === true, JSON.stringify(look.out));
+  check('the clock stays white over a full-bleed photo', byShape['1920x1080'] && byShape['1920x1080'].white === false, JSON.stringify(look.out));
+
+  check('there is a photo fit row', await goSetting('Photo fit'));
+  const fitRow = await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent);
+  check('the fit row reads Smart', /smart/i.test(fitRow), fitRow);
+  await nav('ok');
+  const fitFill = await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent);
+  check('pressing OK moves the fit on to Fill the frame', /fill/i.test(fitFill), fitFill);
+  const filled = await page.evaluate(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 130));
+    if (window.FreeFrame.state().frame) window.FreeFrame.key('back');
+    window.FreeFrame.frame(); await wait(); await wait();
+    const on = document.querySelector('.ff-pic.is-on');
+    const out = { fit: on && getComputedStyle(on).objectFit, white: /on-white/.test(document.querySelector('.ff-frame').className) };
+    window.FreeFrame.key('back'); return out;
+  });
+  check('Fill the frame cuts the portrait photo as before', filled.fit === 'cover', JSON.stringify(filled));
+  check('a full-bleed picture leaves the clock white', filled.white === false, JSON.stringify(filled));
+  await nav('ok');
+  const fitWhole = await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent);
+  check('pressing OK again reaches Never cut', /never/i.test(fitWhole), fitWhole);
+  const whole = await page.evaluate(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 130));
+    if (window.FreeFrame.state().frame) window.FreeFrame.key('back');
+    window.FreeFrame.frame(); await wait(); await wait();
+    window.FreeFrame.key('right'); await wait(); await wait();   // the 16:9 shape
+    const on = document.querySelector('.ff-pic.is-on'), fit = on && getComputedStyle(on).objectFit;
+    window.FreeFrame.key('back'); return fit;
+  });
+  check('Never cut shows even a 16:9 photo whole', whole === 'contain', whole);
+  await nav('ok');   // back to Smart, and the wallpapers back on
+  check('the fit cycles back to Smart', /smart/i.test(await page.evaluate(() => document.querySelector('#picksTrack .pk-card.is-focus .pk-big').textContent)));
+  check('the wallpapers row is still there', await goSetting('Wallpapers in frame'));
+  await nav('ok');
+
   check('no page errors', !errors.length, errors.join(' | '));
-  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album, on-TV typing, settings migration, shuffle, screensaver speed and picture sources ok (' + tmdb + ' TMDB requests).');
+  console.log(fail.length ? 'FAIL\n- ' + fail.join('\n- ') : 'FreeFrame: settings, tabs, detail card, My List, weather, Back x5, screensaver, dimming, picture frame, forecast panel, iCloud album, on-TV typing, settings migration, shuffle, screensaver speed, picture sources and photo fit ok (' + tmdb + ' TMDB requests).');
 } catch (e) {
   fail.push('check crashed: ' + e.message);
   console.error(e);

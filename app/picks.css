@@ -88,6 +88,8 @@
 .ff-mat{position:absolute;left:0;top:0;width:1920px;height:1080px}
 .ff-pic{position:absolute;object-fit:cover;opacity:0;transition:opacity 1.4s linear}
 .ff-pic.is-on{opacity:1}
+/* A picture whose shape is too far from the window's is shown whole instead of cut: the mat widens around it. */
+.ff-pic.fit-whole{object-fit:contain}
 .ff-cap{position:absolute;bottom:0;max-width:1400px;font-size:19px;font-weight:500;letter-spacing:.2px;color:#6b6b6b;opacity:0;transition:opacity .6s linear;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mat-none .ff-cap{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}
 .ff-cap.is-on{opacity:1}
@@ -137,3 +139,16 @@
 .ff-modal.ime .ff-title{font-size:56px;line-height:64px}
 .ff-modal.ime .ff-input{width:1704px;height:148px;margin-top:26px;font-size:96px;line-height:140px;border-width:5px;border-radius:22px;letter-spacing:1px}
 .ff-modal.ime .ff-over{margin-top:22px;font-size:40px;line-height:50px;max-height:110px}
+
+/* A picture shown whole leaves white mat in the corners, where the clock and forecast sit.
+   White ink would vanish there, so on-white turns them to the mat's grey. */
+.ff-frame.on-white .ff-hand{stroke:#4a4a4a}
+.ff-frame.on-white .ff-pin{fill:#4a4a4a}
+.ff-frame.on-white .ff-sec{stroke:#c94a34}
+.ff-frame.on-white .ff-hands{filter:drop-shadow(0 1px 2px rgba(255,255,255,.9))}
+.ff-frame.on-white .ff-digital{color:#3a3a3a;text-shadow:0 1px 2px rgba(255,255,255,.9)}
+.ff-frame.on-white .ff-under{color:rgba(58,58,58,.9);text-shadow:0 1px 2px rgba(255,255,255,.9)}
+.ff-frame.on-white .ff-wx{color:#3a3a3a;text-shadow:0 1px 2px rgba(255,255,255,.9)}
+.ff-frame.on-white .wx-ico{fill:#3a3a3a;stroke:#3a3a3a;filter:drop-shadow(0 1px 2px rgba(255,255,255,.9))}
+.ff-frame.on-white .wx-ico .wx-ray,.ff-frame.on-white .wx-ico .wx-drop,.ff-frame.on-white .wx-ico .wx-flake{stroke:#3a3a3a}
+.ff-frame.on-white .wx-days{border-top-color:rgba(58,58,58,.28)}

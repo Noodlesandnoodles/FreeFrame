@@ -1,6 +1,6 @@
 {
   "name": "freeframe",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "CleanFrame's Samsung Frame home screen with Free My TV's weather and trending picks.",
   "scripts": {

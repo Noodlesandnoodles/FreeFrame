@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.2';
+  var VERSION = '2.3';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -231,7 +231,30 @@
   function mat() { return pref('frameMat', 'white') === 'none' ? 'none' : 'white'; }
   /** Two inches in the stage's pixels, for this TV's diagonal (a 16:9 screen is 0.8716 of its diagonal wide). */
   function borderPx() { return Math.round(2 * 1920 / (pref('tvSize', 85) * 0.8716)); }
+  /** How a picture meets the frame's window. 'fill' cuts it to the edges, 'whole' never cuts,
+      'smart' cuts only where little is lost: a wide photo fills, a portrait one is shown whole. */
+  function picFit() { var v = pref('picFit', 'smart'); return FITS.indexOf(v) >= 0 ? v : 'smart'; }
+  /** The fraction of a picture that filling the window would keep. 1 is a perfect match, 0.4 loses most of it. */
+  function picKeep(img) {
+    var b = mat() === 'white' ? borderPx() : 0, win = (1920 - 2 * b) / (1080 - 2 * b);
+    var pic = img.naturalWidth / img.naturalHeight;
+    return pic > win ? win / pic : pic / win;
+  }
+  /** Sets a picture's fit and where it is cut from, and tells the frame whether mat now shows in the corners. */
+  function applyFit(img, on) {
+    var how = picFit(), whole = how === 'whole', keep = 1;
+    if (img.naturalWidth && img.naturalHeight) {
+      keep = picKeep(img);
+      if (how === 'smart') whole = keep < FIT_KEEP;
+    } else if (how === 'smart') whole = false;
+    img.className = 'ff-pic' + (on ? ' is-on' : '') + (whole ? ' fit-whole' : '');
+    // What little is cut off a wide picture comes mostly off the bottom: heads sit nearer the top.
+    img.style.objectPosition = whole ? '50% 50%' : '50% 40%';
+    return whole && keep < 0.995;
+  }
   var DIM = ['off', 'auto', 'on'], SAVER = [0, 5, 10, 30], TEMP = ['auto', 'F', 'C'];
+  var FITS = ['smart', 'fill', 'whole'], FIT_KEEP = 0.78;
+  var FIT_NAMES = {smart: 'Smart', fill: 'Fill the frame', whole: 'Never cut'};
   function next(list, v) { return list[(list.indexOf(v) + 1) % list.length]; }
   function onOff(v) { return v ? T('On') : T('Off'); }
   function settingsCards() {
@@ -254,6 +277,8 @@
     var every = everySec();
     out.push({type: 'set', id: 'saverStyle', t: 'Screensaver shows', v: pref('saverStyle', 'art') === 'art' ? 'Picture frame' : 'Clock', sub: 'When idle'});
     out.push({type: 'set', id: 'frameMat', t: 'Frame mat', v: MAT_NAMES[mat()], sub: 'Border around pictures'});
+    out.push({type: 'set', id: 'picFit', t: 'Photo fit', v: FIT_NAMES[picFit()],
+      sub: picFit() === 'fill' ? 'Fills the frame, cutting the edges' : picFit() === 'whole' ? 'Shows all of every photo' : 'Cuts wide photos, keeps tall ones whole'});
     out.push({type: 'set', id: 'tvSize', t: 'TV size', v: pref('tvSize', 85) + ' in', sub: 'Keeps the border at 2 inches'});
     out.push({type: 'set', id: 'frameEvery', t: 'Change picture', v: everyLabel(every), sub: artList().length + ' pictures'});
     out.push({type: 'set', id: 'frameOrder', t: 'Picture order', v: shuffling() ? 'Shuffled' : 'In order', sub: 'How the frame picks the next one'});
@@ -283,6 +308,7 @@
     else if (id === 'frameWx') { setPref('frameWx', !pref('frameWx', true)); drawForecast(); }
     if (id === 'saverStyle') setPref('saverStyle', pref('saverStyle', 'art') === 'art' ? 'clock' : 'art');
     else if (id === 'frameMat') setPref('frameMat', next(MATS, mat()));
+    else if (id === 'picFit') { setPref('picFit', next(FITS, picFit())); frameMat(); }
     else if (id === 'tvSize') setPref('tvSize', next(SIZES, pref('tvSize', 85)));
     else if (id === 'frameEvery') { setPref('frameEverySec', next(EVERY, everySec())); restartFrameTimer(); }
     else if (id === 'frameOrder') { setPref('frameOrder', next(ORDERS, shuffling() ? 'shuffle' : 'order')); reshuffle(); }
@@ -567,6 +593,13 @@
     cap.className = 'ff-cap' + (show && cap.textContent ? ' is-on' : '');
     if (show) capTimer = setTimeout(function () { cap.className = 'ff-cap'; }, 7000);
   }
+  /** The clock and forecast are white over a photo; on bare white mat they have to turn dark to be readable. */
+  function onWhiteNow(on) {
+    if (!frameEl) return;
+    frame && (frame.onWhite = !!on);
+    var dark = on && mat() === 'white';
+    frameEl.className = frameEl.className.replace(/ on-white/g, '') + (dark ? ' on-white' : '');
+  }
   /** Shows picture i: loads it on the hidden layer, then fades the two layers over. A picture that won't load is skipped. */
   function framePic(i, tries) {
     var list = artList();
@@ -575,9 +608,9 @@
     var pics = frameEl.querySelectorAll('.ff-pic'), back = pics[frame.layer ? 0 : 1], front = pics[frame.layer ? 1 : 0], mine = frame;
     back.onload = function () {
       if (frame !== mine) return;
-      // A tall picture is cut to the landscape window from nearer its top, where a face usually is.
-      back.style.objectPosition = back.naturalHeight > back.naturalWidth ? '50% 22%' : '50% 50%';
-      back.className = 'ff-pic is-on'; front.className = 'ff-pic';
+      var onWhite = applyFit(back, true);
+      applyFit(front, false);
+      onWhiteNow(onWhite);
       frame.layer = frame.layer ? 0 : 1;
       frameCaption(!frame.saver);
     };
@@ -702,10 +735,14 @@
     var wx = frameEl.querySelector('.ff-wx');
     if (wx) { wx.style.right = (b + 46) + 'px'; wx.style.bottom = (b + 40) + 'px'; }
     frameEl.className = 'ff-frame is-on mat-' + mat();
+    var shown = null;
     for (var i = 0; i < pics.length; i++) {
       pics[i].style.left = b + 'px'; pics[i].style.top = b + 'px';
       pics[i].style.width = (1920 - 2 * b) + 'px'; pics[i].style.height = (1080 - 2 * b) + 'px';
+      var on = /is-on/.test(pics[i].className), white = applyFit(pics[i], on);
+      if (on) shown = white;
     }
+    if (shown !== null) onWhiteNow(shown);
     if (cap) { cap.style.height = (b || 52) + 'px'; cap.style.lineHeight = (b || 52) + 'px'; cap.style.right = (b + 12) + 'px'; }
   }
   function openFrame(asSaver) {
@@ -910,7 +947,7 @@
     toast: toast,
     onChange: function (fn) { listeners.push(fn); },
     // For checks and the preview.
-    state: function () { var t = tabs(); return {tab: tabId, level: level, index: idx, tabs: t.map(function (x) { return x.id; }), modal: modal ? modal.type : '', saver: sleeping(), frame: frame ? {i: frame.i, saver: frame.saver, mat: mat(), border: borderPx(), count: artList().length} : null, dim: !!dimEl && /is-on/.test(dimEl.className), list: local.list.length, recent: local.recent.length}; },
+    state: function () { var t = tabs(); return {tab: tabId, level: level, index: idx, tabs: t.map(function (x) { return x.id; }), modal: modal ? modal.type : '', saver: sleeping(), frame: frame ? {i: frame.i, saver: frame.saver, mat: mat(), border: borderPx(), count: artList().length, fit: picFit(), onWhite: !!frame.onWhite} : null, dim: !!dimEl && /is-on/.test(dimEl.className), list: local.list.length, recent: local.recent.length}; },
     idle: function () { startSaver(); },
     /** The Picture frame button: true when FreeFrame's own frame opened (else main.js asks Samsung's Art Mode). */
     frame: function () { return pref('artButton', 'frame') === 'frame' && openFrame(false); }
