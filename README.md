@@ -93,8 +93,12 @@ Drop family photos into the **`photos\`** folder in the project, then run one co
 py scripts\push.py 192.168.1.50
 ```
 
-That reads your settings, picks up the photos, builds, signs and installs — about a minute. After the first run the
-TV's address is remembered, so later it's just `py scripts\push.py`.
+That reads your settings, picks up the photos, builds, signs and installs — about a minute. The TV's address is
+remembered as soon as you give it, so later it's just `py scripts\push.py`, even if an earlier run failed at the TV.
+
+If your router gives this computer a new address, the TV's **Host PC IP** points at the old one and the install is
+refused. The push notices and says so before it tries: set Host PC IP to the address it names (Apps, `12345`,
+Developer mode) and restart the TV. Reserving a fixed address for the computer in your router avoids it for good.
 
 The folder is mirrored: add a photo and it appears on the TV, delete one and it goes. Subfolders are fine.
 Paintings downloaded by `get_art.py` are left alone either way. `.jpg`, `.png` and `.webp` work; iPhone `.heic`
