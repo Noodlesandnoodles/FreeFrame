@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.3';
+  var VERSION = '2.4';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
@@ -291,7 +291,8 @@
     out.push({type: 'set', id: 'frameWx', t: 'Forecast on frame', v: onOff(pref('frameWx', true)), sub: 'Bottom-right corner'});
     out.push({type: 'set', id: 'frameClock', t: 'Clock on frame', v: CLOCK_NAMES[clockMode()], sub: 'Shown on the picture'});
     out.push({type: 'set', id: 'airplay', t: 'iPhone / AirPlay', v: 'How to', sub: 'Show photos and videos'});
-    if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()), sub: 'Home in an app returns here'});
+    if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()),
+      sub: Prefs.homeReturns() ? 'Home in an app returns here \u00b7 ' + (TV.homeWatch ? TV.homeWatch() : '') : 'Home in an app returns here'});
     out.push({type: 'set', id: 'about', t: 'About', v: 'FreeFrame ' + VERSION, sub: 'CleanFrame + Free My TV'});
     return out;
   }

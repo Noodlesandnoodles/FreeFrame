@@ -613,7 +613,7 @@ var TV = (function () {
    * or the app closed), Free My TV comes to the front again. Home pressed in Free My TV itself still opens Smart Hub,
    * and nothing is asked while no app opened from here is in front.
    */
-  var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false};
+  var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false, why: ''};
   // Only a build made with samsung_home_button=true has the manifest for it (tizen/build.py); not Tizen 2.
   var canReturn = samsung && !tizen2 && (window.CONFIG || {}).homeButton === true;
 
@@ -666,9 +666,9 @@ var TV = (function () {
     }
   }
 
-  function watchBack(id) {
+  function watchBack(id, name) {
     stopWatch();
-    if (!back.on || !id) return;
+    if (!back.on || !id) { back.why = back.on ? 'no app to watch' : 'off'; return; }
     back.ids = HUB_IDS[id] ? [HUB_IDS[id]] : [id];
     back.seen = false;
     back.away = false;
@@ -676,20 +676,31 @@ var TV = (function () {
     back.waits = 0;
     back.gone = 0;
     back.asking = false;
+    back.why = 'opening ' + (name || 'the app');
     back.timer = setInterval(function () {
-      // Back here, or the app never came to the front (20 s): nothing to watch. Until then it may still be opening.
-      if (!document.hidden) { if (back.away || ++back.waits > 50) stopWatch(); return; }
-      back.away = true;
+      // Not document.hidden: some TVs never set it on a backgrounded app, and gating on it stopped the watch after 20 s
+      // while the app was plainly in front. The TV's own answer about the app decides; hidden only confirms we're back.
       if (back.asking) return;   // one question at a time: the TV is slow to answer while Smart Hub opens
-      if (++back.asks > 50 && !back.seen) { stopWatch(); return; }   // it never showed (20 s): nothing to watch
+      if (++back.asks > 150 && !back.seen) {   // a minute and it never came to the front: nothing to watch
+        stopWatch();
+        back.why = (name || 'the app') + ' never came to the front';
+        return;
+      }
       back.asking = true;
       visible(back.ids, function (on) {
         back.asking = false;
         if (!back.timer) return;
-        if (on === null) { stopWatch(); return; }   // the server doesn't know it: left alone
-        if (on === true) { back.seen = true; back.gone = 0; return; }
+        if (on === null) { stopWatch(); back.why = 'the TV does not know ' + (name || 'that app'); return; }
+        if (on === undefined) { back.why = 'the TV is not answering'; return; }   // asked again next tick
+        if (on === true) { back.seen = true; back.gone = 0; back.away = true; back.why = 'watching ' + (name || 'the app'); return; }
         // Twice in a row: one "not visible" in the middle of a film must not bring the home screen over it.
-        if (on === false && back.seen && document.hidden && ++back.gone >= 2) { stopWatch(); comeBack(); }
+        // The watch ends here either way, so it cannot loop; coming back while already in front is a no-op
+        // (the app control carries reload="disable", so the page is not loaded again).
+        if (back.seen && ++back.gone >= 2) {
+          stopWatch();
+          back.why = (name || 'the app') + ' closed, came back';
+          comeBack();
+        }
       });
     }, 400);
   }
@@ -711,7 +722,14 @@ var TV = (function () {
 
     /** Samsung: Home pressed in an app opened from here can bring Free My TV back (Home Settings > Home button). */
     canReturnHome: canReturn,
-    returnHome: function (on) { back.on = canReturn && !!on; if (!back.on) stopWatch(); },
+    returnHome: function (on) {
+      back.on = canReturn && !!on;
+      if (!back.on) { stopWatch(); back.why = 'off'; }
+      else if (!back.why) back.why = 'waiting for an app';
+    },
+
+    /** What the Home watch last did, for the Settings row: 'watching YouTube', 'the TV does not know that app', ... */
+    homeWatch: function () { return back.why || (back.on ? 'waiting for an app' : 'off'); },
 
     /** Installed apps, as the TV's launcher lists them: [{id, title, icon, color}]. */
     apps: function (done) {
@@ -764,7 +782,7 @@ var TV = (function () {
         stopWatch();
         if (id.indexOf('source:') === 0) samsungSource(id, done);
         else {
-          var opened = function (ok) { if (ok) watchBack(id); if (done) done(ok); };
+          var opened = function (ok) { if (ok) watchBack(id, params && params.name); if (done) done(ok); };
           if (params && params.link) samsungDeepLink(id, params.service, params.link, opened);
           else samsungLaunch(id, opened);
         }

@@ -154,6 +154,12 @@ you opened from FreeFrame then brings FreeFrame back instead of Samsung's home s
 FreeFrame keeps running behind your apps and asks the TV which app is in front. It's off by default, can be switched
 off on the TV (Settings tab), and upstream tried it on one 2023 TV on Tizen 9. Back ×5 still opens Samsung's home.
 
+While it's on, the Settings row's second line says what the watch is doing — `watching YouTube`, `YouTube never came
+to the front`, `the TV does not know that app` — so a TV where it misbehaves says which step failed.
+
+It only covers an app **opened from FreeFrame**. Home pressed in FreeFrame itself, in live TV, or in an app opened
+from Samsung's own home screen still opens Smart Hub: Tizen lets no app claim the Home key.
+
 ## Which TVs
 
 Samsung Tizen TVs, built and installed like CleanFrame: Tizen 5.0+ (about 2019 and newer). It was designed on

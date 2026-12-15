@@ -104,18 +104,19 @@
   }
   /* FreeFrame, only in a build with home_button=true and with Settings > Home button on: open the app through Free My
      TV's launcher, which then brings FreeFrame back when Home is pressed inside that app. */
-  function openApp(id, done) {
+  function openApp(id, done, name) {
     var T = window.TV, P = window.Prefs;
     if (T && T.canReturnHome && P && P.homeReturns()) {
       var finish = bounded(done);
-      try { T.launch(id, null, function (ok) { finish(ok ? null : failure(null)); }); } catch (err) { finish(failure(err)); }
+      // name only labels the Settings row's status line ('watching YouTube'); the launch itself doesn't use it.
+      try { T.launch(id, {name: name || ''}, function (ok) { finish(ok ? null : failure(null)); }); } catch (err) { finish(failure(err)); }
       return;
     }
     launchApp(id, done);
   }
   function launch(brand, done) {
     if (!IDS[brand]) { done({message: 'This app has no launch target.'}); return; }
-    openApp(IDS[brand], done);
+    openApp(IDS[brand], done, brand);
   }
   function art(done) {
     if (!api()) { unavailable(done); return; }
