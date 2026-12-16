@@ -613,7 +613,7 @@ var TV = (function () {
    * or the app closed), Free My TV comes to the front again. Home pressed in Free My TV itself still opens Smart Hub,
    * and nothing is asked while no app opened from here is in front.
    */
-  var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false, why: '', dial: '', mode: 'rest'};
+  var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false, why: '', dial: '', app: '', mode: 'rest'};
   // Only a build made with samsung_home_button=true has the manifest for it (tizen/build.py); not Tizen 2.
   var canReturn = samsung && !tizen2 && (window.CONFIG || {}).homeButton === true;
 
@@ -636,6 +636,23 @@ var TV = (function () {
     'org.tizen.netflix-app': 'Netflix', '11101200001.Netflix': 'Netflix',
     'org.tizen.primevideo': 'Amazon', '111299001578.Amazon_Video': 'Amazon'
   };
+
+  /* Tizen's own list of running apps. It needs no network, no token and no open port, which is what the REST API and
+     the DIAL server turned out to want on a 2023 Q60C (23_NKL_UHD_T09): /api/v2/ answers, /api/v2/applications/<id>
+     times out from the network and refuses from localhost, and port 8000 is closed. It reports running rather than in
+     front, so an app the TV keeps alive behind Smart Hub still counts as running; backing out of one does not. */
+  function running(id, done) {
+    try {
+      window.tizen.application.getAppsContext(function (list) {
+        for (var i = 0; i < list.length; i++) {
+          if (list[i] && list[i].appId === id) { done(true); return; }
+        }
+        done(false);
+      }, function () { done(null); });
+    } catch (e) {
+      done(null);
+    }
+  }
 
   /** done(true | false) for a DIAL app's running state, done(null) if that server doesn't know it, done(undefined) if silent. */
   function dialState(name, done) {
@@ -697,6 +714,7 @@ var TV = (function () {
     // numbers vary by model and region) left this with nothing to ask about and the watch gave up at once.
     back.ids = HUB_IDS[id] && HUB_IDS[id] !== id ? [HUB_IDS[id], id] : [id];
     back.dial = DIAL_NAMES[id] || samsungDial[id] || '';
+    back.app = id;
     back.mode = 'rest';
     back.seen = false;
     back.away = false;
@@ -715,18 +733,19 @@ var TV = (function () {
         return;
       }
       back.asking = true;
-      var ask = back.mode === 'dial'
-        ? function (done) { dialState(back.dial, done); }
+      var ask = back.mode === 'dial' ? function (done) { dialState(back.dial, done); }
+        : back.mode === 'apps' ? function (done) { running(back.app, done); }
         : function (done) { visible(back.ids, done); };
       ask(function (on) {
         back.asking = false;
         if (!back.timer) return;
         if (on === null) {
-          // Nothing there knows this app. The cast server is coarser but answers for the apps it registers.
-          if (back.mode === 'rest' && back.dial) {
-            back.mode = 'dial';
+          // That route can't answer. Fall to the next: Tizen's own list, then the cast server.
+          var nxt = back.mode === 'rest' ? 'apps' : back.mode === 'apps' && back.dial ? 'dial' : '';
+          if (nxt) {
+            back.mode = nxt;
             back.asks = 0;
-            back.why = 'asking cast server';
+            back.why = nxt === 'apps' ? 'asking the TV\u2019s app list' : 'asking cast server';
             return;
           }
           stopWatch();
@@ -736,7 +755,7 @@ var TV = (function () {
         if (on === undefined) { back.why = 'the TV is not answering'; return; }   // asked again next tick
         if (on === true) {
           back.seen = true; back.gone = 0; back.away = true;
-          back.why = (back.mode === 'dial' ? 'watching* ' : 'watching ') + (name || 'the app');
+          back.why = 'watching ' + (name || 'the app') + (back.mode === 'rest' ? '' : back.mode === 'apps' ? ' (list)' : ' (cast)');
           return;
         }
         // Twice in a row: one "not visible" in the middle of a film must not bring the home screen over it.

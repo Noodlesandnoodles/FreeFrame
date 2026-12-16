@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-function run({ hiddenEver, answers, knows = () => true }) {
+function run({ hiddenEver, answers, knows = () => true, appsList = false }) {
   const asked = [];
   let launched = 0, now = 0;
   const timers = [];
@@ -21,7 +21,15 @@ function run({ hiddenEver, answers, knows = () => true }) {
         getCurrentApplication: () => ({ appInfo: { id: 'FreeFrm001.FreeFrame' } }),
         launch: (id, ok) => { if (id === 'FreeFrm001.FreeFrame') launched++; if (ok) setImmediate(ok); },
         launchAppControl: (c, id, ok) => { if (id === 'FreeFrm001.FreeFrame') launched++; if (ok) setImmediate(ok); },
-        getAppInfo: () => ({ id: 'FreeFrm001.FreeFrame' })
+        getAppInfo: () => ({ id: 'FreeFrm001.FreeFrame' }),
+        getAppsContext: (ok, err) => {
+          asked.push('appsContext');
+          if (!appsList) { setImmediate(() => err && err(new Error('not supported'))); return; }
+          const verdict = answers.shift();
+          setImmediate(() => ok(verdict
+            ? [{ appId: 'FreeFrm001.FreeFrame' }, { appId: '9Ur5IzDKqV.TizenYouTube' }]
+            : [{ appId: 'FreeFrm001.FreeFrame' }]));
+        }
       },
       ApplicationControl: function () {},
       ApplicationControlData: function () {}
@@ -103,6 +111,17 @@ const noNumber = await run({
 console.log('REST knows only the app id:', JSON.stringify(noNumber));
 if (noNumber.launched < 1) throw new Error('FAIL: gave up when the Smart Hub number was unknown');
 
+// The Q60C: /api/v2/applications/<id> refuses and port 8000 is closed, so only Tizen's own list can answer.
+const viaList = await run({
+  hiddenEver: false,
+  knows: () => false,
+  appsList: true,
+  answers: [...Array(10).fill(true), false, false, ...Array(50).fill(false)]
+});
+console.log('only the TV app list answers:', JSON.stringify({ ...viaList, urls: undefined }));
+if (viaList.launched < 1) throw new Error('FAIL: did not fall back to the TV\'s own app list');
+if (!viaList.urls.includes('appsContext')) throw new Error('FAIL: never asked the app list');
+
 // Neither id known: it should fall through to the cast server on port 8000 rather than giving up.
 const dialOnly = await run({
   hiddenEver: false,
@@ -119,4 +138,4 @@ console.log('nothing knows the app       :', JSON.stringify(nobody));
 if (nobody.launched !== 0) throw new Error('FAIL: relaunched with no usable signal');
 
 console.log('\nPASS: Home returns to FreeFrame whether or not the TV sets document.hidden,');
-console.log('      and whether it is known by number, by app id, or only to the cast server.');
+console.log('      and whether it answers by number, by app id, by the TV\u2019s app list, or only to the cast server.');
