@@ -1,6 +1,7 @@
 r"""Watch which apps the TV is actually running, once a second, while you use the remote.
 
     py scripts\watch_tv.py 192.168.68.107
+    py scripts\watch_tv.py 192.168.68.107 --raw     # print what the TV says, to fix the parsing
 
 It answers the one question the app itself cannot: does FreeFrame keep running behind an app it opens, or does the TV
 stop it? If the TV stops it, no version of the Home-button feature can work, because nothing is left running to notice
@@ -27,6 +28,30 @@ SELF = 'FreeFrm001'
 HUB = 'csfs'
 
 
+RAW_COMMANDS = [
+    '0 vd_applist',
+    'app_launcher -S',
+    'app_launcher -l',
+    'ps -ef',
+]
+
+
+def raw(tv):
+    """Prints what the TV actually says, so the parser is written from its output rather than guessed at."""
+    for command in RAW_COMMANDS:
+        print('\n===== %s =====' % command)
+        try:
+            text = tv.shell(command, seconds=8)
+        except OSError as err:
+            print('(failed: %s)' % err)
+            continue
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        for ln in lines[:40]:
+            print(ln[:160])
+        if len(lines) > 40:
+            print('... %d more lines' % (len(lines) - 40))
+
+
 def apps(tv):
     """Every running app the TV lists, as {name}. Tizen's own tool where it answers, the process list otherwise."""
     text = tv.shell('0 vd_applist', seconds=6)
@@ -49,6 +74,9 @@ def main():
         sys.exit('Could not reach the TV on port %d (%s).\nOn the TV: Apps, 1 2 3 4 5, Developer mode on with Host PC '
                  'IP %s, then restart it.' % (install_tv.PORT, err, install_tv.this_computer(ip)))
     print('Connected: %s' % tv.banner)
+    if '--raw' in sys.argv:
+        raw(tv)
+        return
     print('Open FreeFrame, then YouTube from its dock, then back out. Ctrl+C when done.\n')
     print('%-9s %-10s %-9s %s' % ('time', 'FreeFrame', 'SmartHub', 'other apps running'))
     last, how = None, 'nothing read yet'
