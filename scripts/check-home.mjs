@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-function run({ hiddenEver, answers, knows = () => true, appsList = false }) {
+function run({ hiddenEver, answers, knows = () => true, appsList = false, sharedStore = null, freezeAt = -1 }) {
   const asked = [];
   let launched = 0, now = 0;
   const timers = [];
@@ -37,7 +37,20 @@ function run({ hiddenEver, answers, knows = () => true, appsList = false }) {
     CONFIG: { homeButton: true }
   };
   const doc = { hidden: false, addEventListener() {}, documentElement: { style: {} }, body: { style: {}, classList: { add() {}, remove() {} } }, createElement: () => ({ style: {}, classList: { add() {}, remove() {} }, appendChild() {} }), querySelector: () => null, getElementById: () => null };
+  const store = sharedStore || {};
+  // tv.js reads Date.now(); the fake clock has to drive it or a simulated freeze is invisible.
+  const RealDate = Date;
+  const base = RealDate.now();
+  const FakeDate = new Proxy(RealDate, {
+    get: (t, p) => (p === 'now' ? () => base + now : Reflect.get(t, p))
+  });
   const sandbox = {
+    localStorage: {
+      getItem: k => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+      removeItem: k => { delete store[k]; }
+    },
+    Date: FakeDate,
     window: win, document: doc, navigator: { userAgent: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 9.0) Chrome/85', deviceMemory: 4 },
     setTimeout: (fn, ms) => { timers.push({ at: now + (ms || 0), fn, every: 0 }); return timers.length; },
     setInterval: (fn, ms) => { timers.push({ at: now + ms, fn, every: ms }); return timers.length; },
@@ -74,7 +87,7 @@ function run({ hiddenEver, answers, knows = () => true, appsList = false }) {
   // Advance the fake clock 60 s, letting the XHR callbacks settle between ticks.
   return (async () => {
     for (let step = 0; step < 150; step++) {
-      now += 400;
+      now += (step === freezeAt ? 40000 : 400);   // a suspended page's timer does not fire for that stretch
       for (const t of timers.slice()) {
         if (t.dead || t.at > now) continue;
         if (t.every) t.at = now + t.every; else t.dead = true;
@@ -83,7 +96,7 @@ function run({ hiddenEver, answers, knows = () => true, appsList = false }) {
       await new Promise(r => setImmediate(r));
       if (hiddenEver && step === 2) doc.hidden = true;
     }
-    return { launched, asks: asked.length, why: TV.homeWatch(), urls: asked };
+    return { launched, asks: asked.length, why: TV.homeWatch(), urls: asked, store };
   })();
 }
 
@@ -136,6 +149,40 @@ if (!/8000/.test(dialOnly.urls.join(' '))) throw new Error('FAIL: never asked th
 const nobody = await run({ hiddenEver: false, knows: () => false, answers: Array(200).fill(false) });
 console.log('nothing knows the app       :', JSON.stringify(nobody));
 if (nobody.launched !== 0) throw new Error('FAIL: relaunched with no usable signal');
+
+// The three fates the row must tell apart, because each means something different for the feature.
+const frozen = await run({
+  hiddenEver: false, freezeAt: 4,
+  answers: [...Array(10).fill(true), false, false, ...Array(60).fill(false)]
+});
+console.log('TV froze the page         :', JSON.stringify({ why: frozen.why, launched: frozen.launched }));
+if (!/froze it \d+s/.test(frozen.why)) throw new Error('FAIL: a frozen page was not reported: ' + frozen.why);
+
+// A marker that stopped being refreshed, then a new page: the TV stopped the page that was watching.
+const killedStore = {};
+await run({ hiddenEver: false, sharedStore: killedStore, answers: Array(200).fill(true) });  // leaves the marker set
+if (!killedStore['freeframe.trip']) throw new Error('FAIL: no trip marker was left while an app was in front');
+// The page died here and the TV sat on YouTube for half a minute before FreeFrame was opened again.
+killedStore['freeframe.trip'] = String(Date.now() - 30000);
+const afterKill = await run({ hiddenEver: false, sharedStore: killedStore, answers: Array(200).fill(true) });
+console.log('TV stopped the page       :', JSON.stringify({ why: afterKill.why }));
+if (afterKill.why !== 'TV restarted this app') throw new Error('FAIL: a restart was not reported: ' + afterKill.why);
+
+// The mirror case: the page was alive to the last tick, so the next one must not accuse the TV.
+const aliveStore = {};
+await run({ hiddenEver: false, sharedStore: aliveStore, answers: Array(200).fill(true) });
+aliveStore['freeframe.trip'] = String(Date.now() - 1000);   // ticking right up to the end
+const afterAlive = await run({ hiddenEver: false, sharedStore: aliveStore, answers: Array(200).fill(true) });
+console.log('page was alive at the end :', JSON.stringify({ why: afterAlive.why }));
+if (/restarted/.test(afterAlive.why)) throw new Error('FAIL: a living page was reported as stopped');
+
+// A trip seen through to the end must leave nothing behind to accuse the next page.
+const clean = await run({
+  hiddenEver: false,
+  answers: [...Array(10).fill(true), false, false, ...Array(50).fill(false)]
+});
+if (clean.store['freeframe.trip']) throw new Error('FAIL: a completed trip left its marker behind');
+console.log('completed trip leaves clean:', JSON.stringify({ why: clean.why }));
 
 console.log('\nPASS: Home returns to FreeFrame whether or not the TV sets document.hidden,');
 console.log('      and whether it answers by number, by app id, by the TV\u2019s app list, or only to the cast server.');

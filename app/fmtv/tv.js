@@ -613,7 +613,7 @@ var TV = (function () {
    * or the app closed), Free My TV comes to the front again. Home pressed in Free My TV itself still opens Smart Hub,
    * and nothing is asked while no app opened from here is in front.
    */
-  var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false, why: '', dial: '', app: '', mode: 'rest'};
+  var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false, why: '', dial: '', app: '', mode: 'rest', tick: 0, froze: 0};
   // Only a build made with samsung_home_button=true has the manifest for it (tizen/build.py); not Tizen 2.
   var canReturn = samsung && !tizen2 && (window.CONFIG || {}).homeButton === true;
 
@@ -669,9 +669,38 @@ var TV = (function () {
     x.send();
   }
 
+  /* Whether the TV lets FreeFrame keep running behind an app it opened. Nothing outside can answer it: on a 2023 Q60C
+     the sdb shell has no ps and app_launcher prints nothing, and `0 vd_applist` lists installed apps, not running ones.
+     So the watch times itself. Three fates, and each needs a different answer:
+       - the timer keeps ticking      -> alive, and the watch can work
+       - the timer stalls, then runs  -> the TV froze it; it cannot notice anything while frozen
+       - the page starts over         -> the TV stopped it, and only the native Home assignment could help
+     TRIP marks that an app was opened; finding it set at startup means this page is not the one that opened it. */
+  var TRIP = 'freeframe.trip';
+  var FROZE = 3000;   // a tick this late means the timer was not running, not that it was slow
+
+  function tripSet() { try { localStorage.setItem(TRIP, String(Date.now())); } catch (e) {} }
+  function tripClear() { try { localStorage.removeItem(TRIP); } catch (e) {} }
+  function tripAge() {
+    try {
+      var at = parseInt(localStorage.getItem(TRIP) || '0', 10);
+      return at ? Math.round((Date.now() - at) / 1000) : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  /* Read once, as this page loads. The marker is rewritten on every tick, so its age is how long the page that set it
+     went without ticking. A few seconds means that page was still alive when it ended - the app was left by hand -
+     while a long gap means the TV stopped it mid-trip. Past two minutes it proves nothing either way. */
+  var restarted = tripAge();
+  if (restarted) tripClear();
+  if (restarted <= 5 || restarted > 120) restarted = 0;
+
   function stopWatch() {
     if (back.timer) clearInterval(back.timer);
     back.timer = null;
+    tripClear();   // this page saw the trip through, so it is not evidence against the next one
   }
 
   /** done(true | false) for the first of ids the server knows, done(null) if it knows none, done(undefined) if no answer. */
@@ -716,6 +745,9 @@ var TV = (function () {
     back.dial = DIAL_NAMES[id] || samsungDial[id] || '';
     back.app = id;
     back.mode = 'rest';
+    back.tick = Date.now();
+    back.froze = 0;
+    tripSet();
     back.seen = false;
     back.away = false;
     back.asks = 0;
@@ -726,6 +758,10 @@ var TV = (function () {
     back.timer = setInterval(function () {
       // Not document.hidden: some TVs never set it on a backgrounded app, and gating on it stopped the watch after 20 s
       // while the app was plainly in front. The TV's own answer about the app decides; hidden only confirms we're back.
+      var late = Date.now() - back.tick;
+      back.tick = Date.now();
+      if (late > FROZE && late > back.froze) back.froze = late;   // the TV suspended the page for this long
+      tripSet();   // kept fresh while this page ticks, so a stale marker means it stopped
       if (back.asking) return;   // one question at a time: the TV is slow to answer while Smart Hub opens
       if (++back.asks > 150 && !back.seen) {   // a minute and it never came to the front: nothing to watch
         stopWatch();
@@ -793,8 +829,14 @@ var TV = (function () {
       else if (!back.why) back.why = 'waiting for an app';
     },
 
-    /** What the Home watch last did, for the Settings row: 'watching YouTube', 'the TV does not know that app', ... */
-    homeWatch: function () { return back.why || (back.on ? 'waiting for an app' : 'off'); },
+    /** What the Home watch last did, for the Settings row. A fate that rules the feature out is reported ahead of the
+        route it was using, because that is the finding: the route no longer matters. */
+    homeWatch: function () {
+      if (!back.on) return 'off';
+      if (restarted) return 'TV restarted this app';     // a previous page was stopped mid-trip
+      if (back.froze) return 'TV froze it ' + Math.round(back.froze / 1000) + 's';
+      return back.why || 'waiting for an app';
+    },
 
     /** Installed apps, as the TV's launcher lists them: [{id, title, icon, color}]. */
     apps: function (done) {

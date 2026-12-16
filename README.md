@@ -165,6 +165,12 @@ an app but may not catch Home. Some TVs answer none of the four: on a 2023 Q60C 
 but `/api/v2/applications/<id>` times out from the network and refuses from localhost, and port 8000 is closed, which
 leaves only Tizen's list.
 
+Whether the TV lets FreeFrame keep running behind the app at all cannot be read from outside: on a 2023 Q60C the sdb
+shell has no `ps`, `app_launcher` prints nothing, and `0 vd_applist` lists installed apps rather than running ones. So
+the watch times itself and the row reports the fate ahead of the route, because the fate is what decides the feature:
+`TV froze it 40s` means the page was suspended and could notice nothing while it was, and `TV restarted this app` means
+the TV stopped it outright, which no change to the app can work around.
+
 While it's on, the Settings row's second line is the watch's own words — `watching YouTube`, `came back from
 YouTube`, `YouTube never showed`, `TV doesn't know YouTube` — so a TV where it misbehaves says which step failed.
 (That line is one row of about 28 characters, so the status replaces the description rather than following it.)
