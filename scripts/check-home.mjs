@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-function run({ hiddenEver, answers }) {
+function run({ hiddenEver, answers, knows = () => true }) {
   const asked = [];
   let launched = 0, now = 0;
   const timers = [];
@@ -40,9 +40,17 @@ function run({ hiddenEver, answers }) {
       this.open = (m, url) => { this.url = url; };
       this.send = () => {
         asked.push(this.url);
-        const verdict = answers.shift();
-        this.readyState = 4; this.status = 200;
-        this.responseText = JSON.stringify({ running: true, visible: verdict });
+        const known = knows(this.url);
+        if (!known) { this.readyState = 4; this.status = 404; this.responseText = ''; }
+        else if (this.url.indexOf(':8000/') > 0) {
+          const verdict = answers.shift();
+          this.readyState = 4; this.status = 200;
+          this.responseText = '<service><name>YouTube</name><state>' + (verdict ? 'running' : 'stopped') + '</state></service>';
+        } else {
+          const verdict = answers.shift();
+          this.readyState = 4; this.status = 200;
+          this.responseText = JSON.stringify({ running: true, visible: verdict });
+        }
         setImmediate(() => this.onreadystatechange && this.onreadystatechange());
       };
     }
@@ -67,7 +75,7 @@ function run({ hiddenEver, answers }) {
       await new Promise(r => setImmediate(r));
       if (hiddenEver && step === 2) doc.hidden = true;
     }
-    return { launched, asks: asked.length, why: TV.homeWatch() };
+    return { launched, asks: asked.length, why: TV.homeWatch(), urls: asked };
   })();
 }
 
@@ -86,4 +94,29 @@ const absent = await run({ hiddenEver: false, answers: Array(200).fill(false) })
 console.log('app never appeared       :', JSON.stringify(absent));
 if (absent.launched !== 0) throw new Error('FAIL: relaunched despite never seeing the app');
 
-console.log('\nPASS: Home returns to FreeFrame whether or not the TV sets document.hidden');
+// The reported failure: this TV's REST API does not know the Smart Hub number, only the app's own id.
+const noNumber = await run({
+  hiddenEver: false,
+  knows: url => url.indexOf('111299001912') < 0,
+  answers: [...Array(10).fill(true), false, false, ...Array(50).fill(false)]
+});
+console.log('REST knows only the app id:', JSON.stringify(noNumber));
+if (noNumber.launched < 1) throw new Error('FAIL: gave up when the Smart Hub number was unknown');
+
+// Neither id known: it should fall through to the cast server on port 8000 rather than giving up.
+const dialOnly = await run({
+  hiddenEver: false,
+  knows: url => url.indexOf(':8000/') > 0,
+  answers: [...Array(10).fill(true), false, false, ...Array(50).fill(false)]
+});
+console.log('only the cast server knows  :', JSON.stringify(dialOnly));
+if (dialOnly.launched < 1) throw new Error('FAIL: did not fall back to the cast server');
+if (!/8000/.test(dialOnly.urls.join(' '))) throw new Error('FAIL: never asked the cast server');
+
+// Nothing at all knows it: give up quietly, without relaunching anything.
+const nobody = await run({ hiddenEver: false, knows: () => false, answers: Array(200).fill(false) });
+console.log('nothing knows the app       :', JSON.stringify(nobody));
+if (nobody.launched !== 0) throw new Error('FAIL: relaunched with no usable signal');
+
+console.log('\nPASS: Home returns to FreeFrame whether or not the TV sets document.hidden,');
+console.log('      and whether it is known by number, by app id, or only to the cast server.');

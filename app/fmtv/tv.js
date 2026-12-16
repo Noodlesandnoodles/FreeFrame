@@ -613,7 +613,7 @@ var TV = (function () {
    * or the app closed), Free My TV comes to the front again. Home pressed in Free My TV itself still opens Smart Hub,
    * and nothing is asked while no app opened from here is in front.
    */
-  var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false, why: ''};
+  var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false, why: '', dial: '', mode: 'rest'};
   // Only a build made with samsung_home_button=true has the manifest for it (tizen/build.py); not Tizen 2.
   var canReturn = samsung && !tizen2 && (window.CONFIG || {}).homeButton === true;
 
@@ -627,6 +627,30 @@ var TV = (function () {
     'rJeHak5zRg.Spotify': '3201606009684', 'GHI3a0zMSx.XboxGamePass': '3202203026799', 'IkWsFHtOY9.Stremio': '3202306031311',
     'OGLLvqej7u.CrunchyrollWebApp': '3202302030097', '5b8c3eb16b.BeamCTVDev': '3202301029760'
   };
+
+  /* Where the REST API knows neither id, the TV's DIAL server (port 8000, what phones cast through) still answers for
+     the three apps it registers. <state>running</state> is coarser than the REST API's `visible` - it says the app is
+     running, not that it is in front - so it is only asked when nothing better answered. */
+  var DIAL_NAMES = {
+    '9Ur5IzDKqV.TizenYouTube': 'YouTube', '111299001912.YouTube': 'YouTube',
+    'org.tizen.netflix-app': 'Netflix', '11101200001.Netflix': 'Netflix',
+    'org.tizen.primevideo': 'Amazon', '111299001578.Amazon_Video': 'Amazon'
+  };
+
+  /** done(true | false) for a DIAL app's running state, done(null) if that server doesn't know it, done(undefined) if silent. */
+  function dialState(name, done) {
+    var x = new XMLHttpRequest(), over = false;
+    x.open('GET', 'http://127.0.0.1:8000/ws/apps/' + encodeURIComponent(name), true);
+    x.timeout = 1500;
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4 || over) return;
+      over = true;
+      if (x.status !== 200) { done(null); return; }
+      done(/<state>\s*running\s*<\/state>/i.test(x.responseText));
+    };
+    x.ontimeout = x.onerror = function () { if (!over) { over = true; done(undefined); } };
+    x.send();
+  }
 
   function stopWatch() {
     if (back.timer) clearInterval(back.timer);
@@ -669,7 +693,11 @@ var TV = (function () {
   function watchBack(id, name) {
     stopWatch();
     if (!back.on || !id) { back.why = back.on ? 'no app to watch' : 'off'; return; }
-    back.ids = HUB_IDS[id] ? [HUB_IDS[id]] : [id];
+    // The number first where it is known, then the app's own id: a TV that doesn't know the number (its Smart Hub
+    // numbers vary by model and region) left this with nothing to ask about and the watch gave up at once.
+    back.ids = HUB_IDS[id] && HUB_IDS[id] !== id ? [HUB_IDS[id], id] : [id];
+    back.dial = DIAL_NAMES[id] || samsungDial[id] || '';
+    back.mode = 'rest';
     back.seen = false;
     back.away = false;
     back.asks = 0;
@@ -687,12 +715,30 @@ var TV = (function () {
         return;
       }
       back.asking = true;
-      visible(back.ids, function (on) {
+      var ask = back.mode === 'dial'
+        ? function (done) { dialState(back.dial, done); }
+        : function (done) { visible(back.ids, done); };
+      ask(function (on) {
         back.asking = false;
         if (!back.timer) return;
-        if (on === null) { stopWatch(); back.why = 'TV doesn\u2019t know ' + (name || 'that app'); return; }
+        if (on === null) {
+          // Nothing there knows this app. The cast server is coarser but answers for the apps it registers.
+          if (back.mode === 'rest' && back.dial) {
+            back.mode = 'dial';
+            back.asks = 0;
+            back.why = 'asking cast server';
+            return;
+          }
+          stopWatch();
+          back.why = 'TV doesn\u2019t know ' + (name || 'that app');
+          return;
+        }
         if (on === undefined) { back.why = 'the TV is not answering'; return; }   // asked again next tick
-        if (on === true) { back.seen = true; back.gone = 0; back.away = true; back.why = 'watching ' + (name || 'the app'); return; }
+        if (on === true) {
+          back.seen = true; back.gone = 0; back.away = true;
+          back.why = (back.mode === 'dial' ? 'watching* ' : 'watching ') + (name || 'the app');
+          return;
+        }
         // Twice in a row: one "not visible" in the middle of a film must not bring the home screen over it.
         // The watch ends here either way, so it cannot loop; coming back while already in front is a no-op
         // (the app control carries reload="disable", so the page is not loaded again).

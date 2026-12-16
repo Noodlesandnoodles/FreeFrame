@@ -154,6 +154,10 @@ you opened from FreeFrame then brings FreeFrame back instead of Samsung's home s
 FreeFrame keeps running behind your apps and asks the TV which app is in front. It's off by default, can be switched
 off on the TV (Settings tab), and upstream tried it on one 2023 TV on Tizen 9. Back ×5 still opens Samsung's home.
 
+FreeFrame asks the TV about the app by Smart Hub's number for it and by the app's own id, and where the TV's REST API
+knows neither it asks the DIAL server that phones cast through (`watching*` in the row means that coarser answer, which
+says the app is running rather than in front). A TV that knows the app by none of the three can't support this.
+
 While it's on, the Settings row's second line is the watch's own words — `watching YouTube`, `came back from
 YouTube`, `YouTube never showed`, `TV doesn't know YouTube` — so a TV where it misbehaves says which step failed.
 (That line is one row of about 28 characters, so the status replaces the description rather than following it.)

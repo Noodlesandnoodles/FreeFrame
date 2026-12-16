@@ -85,7 +85,12 @@ def add_home_button():
                 if text.count(profile) != 1 or text.count(off) != 1:
                     sys.exit('app/config.xml changed: home_button no longer finds where its lines go.')
                 # The TV's own address, where it answers whether an app is in front.
-                text = text.replace(profile, HOME_BUTTON + '  <access origin="http://127.0.0.1" subdomains="false"/>\n' + profile)
+                # The TV answers on two ports: 8001 for the REST API, 8000 for the DIAL (cast) server. Widget access
+                # matches on the port, so both are named as well as the bare host, whose default port is 80.
+                access = ('  <access origin="http://127.0.0.1" subdomains="false"/>\n'
+                          '  <access origin="http://127.0.0.1:8001" subdomains="false"/>\n'
+                          '  <access origin="http://127.0.0.1:8000" subdomains="false"/>\n')
+                text = text.replace(profile, HOME_BUTTON + access + profile)
                 data = text.replace(off, 'background-support="enable"').encode('utf-8')
             z.writestr(item, data)
     out.replace(WGT)
