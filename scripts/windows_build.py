@@ -59,6 +59,11 @@ def sign(profile):
             sys.exit('The package came back without its signatures.')
 
 
+# Placed right after tizen:application: the widget schema rejects tizen:background-category elsewhere.
+APPLICATION = '  <tizen:application id="FreeFrm001.FreeFrame" package="FreeFrm001" required_version="5.0"/>\n'
+BACKGROUND = ('  <tizen:background-category value="media"/>\n'
+              '  <tizen:background-category value="background-network"/>\n')
+
 HOME_BUTTON = '''  <tizen:app-control>
     <tizen:src name="index.html" reload="disable"/>
     <tizen:operation name="http://tizen.org/appcontrol/operation/default"/>
@@ -82,7 +87,7 @@ def add_home_button():
         for item, data in items:
             if item.filename == 'config.xml':
                 text = data.decode('utf-8')
-                if text.count(profile) != 1 or text.count(off) != 1:
+                if text.count(profile) != 1 or text.count(off) != 1 or text.count(APPLICATION) != 1:
                     sys.exit('app/config.xml changed: home_button no longer finds where its lines go.')
                 # The TV's own address, where it answers whether an app is in front.
                 # The TV answers on two ports: 8001 for the REST API, 8000 for the DIAL (cast) server. Widget access
@@ -91,6 +96,12 @@ def add_home_button():
                           '  <access origin="http://127.0.0.1:8001" subdomains="false"/>\n'
                           '  <access origin="http://127.0.0.1:8000" subdomains="false"/>\n')
                 text = text.replace(profile, HOME_BUTTON + access + profile)
+                # background-support alone does not keep a web app running: since Tizen 2.4 a backgrounded app is
+                # suspended anyway unless it also declares a background category, which is what a TV observed
+                # reporting "TV froze it 33s" was missing. The element follows tizen:application, as the schema wants.
+                # Only categories the system declares are accepted, so an install refused here means this TV declares
+                # neither and the watch cannot keep running on it.
+                text = text.replace(APPLICATION, APPLICATION + BACKGROUND)
                 data = text.replace(off, 'background-support="enable"').encode('utf-8')
             z.writestr(item, data)
     out.replace(WGT)
