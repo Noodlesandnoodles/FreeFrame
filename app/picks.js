@@ -291,8 +291,10 @@
     out.push({type: 'set', id: 'frameWx', t: 'Forecast on frame', v: onOff(pref('frameWx', true)), sub: 'Bottom-right corner'});
     out.push({type: 'set', id: 'frameClock', t: 'Clock on frame', v: CLOCK_NAMES[clockMode()], sub: 'Shown on the picture'});
     out.push({type: 'set', id: 'airplay', t: 'iPhone / AirPlay', v: 'How to', sub: 'Show photos and videos'});
+    // The sub-line is one line of about 28 characters, so while it's on the watch's own words take the whole of it:
+    // appended to the sentence they were cut off by the ellipsis and never seen.
     if (TV.canReturnHome) out.push({type: 'set', id: 'home', t: 'Home button', v: onOff(Prefs.homeReturns()),
-      sub: Prefs.homeReturns() ? 'Home in an app returns here \u00b7 ' + (TV.homeWatch ? TV.homeWatch() : '') : 'Home in an app returns here'});
+      sub: Prefs.homeReturns() && TV.homeWatch ? TV.homeWatch() : 'Home in an app returns here'});
     out.push({type: 'set', id: 'about', t: 'About', v: 'FreeFrame ' + VERSION, sub: 'CleanFrame + Free My TV'});
     return out;
   }

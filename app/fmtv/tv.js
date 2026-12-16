@@ -683,14 +683,14 @@ var TV = (function () {
       if (back.asking) return;   // one question at a time: the TV is slow to answer while Smart Hub opens
       if (++back.asks > 150 && !back.seen) {   // a minute and it never came to the front: nothing to watch
         stopWatch();
-        back.why = (name || 'the app') + ' never came to the front';
+        back.why = (name || 'the app') + ' never showed';
         return;
       }
       back.asking = true;
       visible(back.ids, function (on) {
         back.asking = false;
         if (!back.timer) return;
-        if (on === null) { stopWatch(); back.why = 'the TV does not know ' + (name || 'that app'); return; }
+        if (on === null) { stopWatch(); back.why = 'TV doesn\u2019t know ' + (name || 'that app'); return; }
         if (on === undefined) { back.why = 'the TV is not answering'; return; }   // asked again next tick
         if (on === true) { back.seen = true; back.gone = 0; back.away = true; back.why = 'watching ' + (name || 'the app'); return; }
         // Twice in a row: one "not visible" in the middle of a film must not bring the home screen over it.
@@ -698,7 +698,7 @@ var TV = (function () {
         // (the app control carries reload="disable", so the page is not loaded again).
         if (back.seen && ++back.gone >= 2) {
           stopWatch();
-          back.why = (name || 'the app') + ' closed, came back';
+          back.why = 'came back from ' + (name || 'the app');
           comeBack();
         }
       });
