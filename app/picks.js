@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '2.7';
+  var VERSION = '2.8';
   if (window.FREEFRAME_OFF === true) { window.FreeFrame = {off: true, render: function () {}, toast: function () {}}; return; }
   var PITCH = 304, VISIBLE = 5, MAX = 12, NEW_DAYS = 120;
   var CONFIG = window.CONFIG || {};
